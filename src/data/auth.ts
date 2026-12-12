@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import { API_URL } from '@/config';
 import { supabase } from './supabase';
 import { clearShortcutKey } from '@/features/capture/keys';
+import { clearShared, startShared } from '@/features/shared/data';
 import { clearLocal, startSync } from './sync';
 
 export type Role = 'admin' | 'member';
@@ -30,7 +31,10 @@ let started = false;
 function apply(session: Session | null) {
   const prev = useAuth.getState();
   if (!session) {
-    if (prev.userId) clearLocal(prev.userId);
+    if (prev.userId) {
+      clearLocal(prev.userId);
+      clearShared(prev.userId);
+    }
     // The Shortcuts key is a credential: the next person on this browser must not inherit it.
     clearShortcutKey();
     useAuth.setState({ status: 'signedOut', userId: null, email: null, role: null });
@@ -38,7 +42,10 @@ function apply(session: Session | null) {
   }
   const userId = session.user.id;
   useAuth.setState({ status: 'signedIn', userId, email: session.user.email ?? null, role: roleOf(session) });
-  if (prev.userId !== userId) startSync(userId);
+  if (prev.userId !== userId) {
+    startSync(userId);
+    startShared(userId).catch(() => {});
+  }
 }
 
 export function initAuth() {

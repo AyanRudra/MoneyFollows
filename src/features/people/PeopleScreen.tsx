@@ -9,6 +9,7 @@ import { owedTotals } from '@core/people.ts';
 import { spokenAmountText } from '@/features/settings/privacy';
 import type { Person } from '@core/types.ts';
 import { useBaseCurrency } from '@/data/hooks';
+import { useGo } from '@/lib/nav';
 import { usePrefs } from '@/lib/prefs';
 import { Amount } from '@/ui/Amount';
 import { Button, IconButton } from '@/ui/Button';
@@ -18,6 +19,9 @@ import { Collapse } from '@/ui/Motion';
 import { GroupRow } from '../groups/GroupRow';
 import { GroupSheet } from '../groups/GroupSheet';
 import { useGroups, useMemberMap } from '../groups/data';
+import { SharedGroupSheet } from '../shared/SharedGroupSheet';
+import { SharedGroupRow } from '../shared/parts';
+import { useShared, useSharedGroupActivity, useSharedGroups, useSharedMemberMap, useSharedNets, useSharedPeople, useSharedSnapshot, useSharedTotals } from '../shared/data';
 import { LendSheet } from './LendSheet';
 import { PersonAvatar } from './PersonAvatar';
 import { PersonSheet } from './PersonSheet';
@@ -25,6 +29,7 @@ import { sortBalances, useAllPeople, usePersonBalances } from './data';
 import { BalanceAmount, EmptyCard, balanceWord } from './parts';
 
 export function PeopleScreen() {
+  const go = useGo();
   const everyone = useAllPeople();
   const balances = usePersonBalances();
   const groups = useGroups();
@@ -32,6 +37,17 @@ export function PeopleScreen() {
   const [adding, setAdding] = useState(false);
   const [lending, setLending] = useState(false);
   const [newGroup, setNewGroup] = useState(false);
+  const [newShared, setNewShared] = useState(false);
+  const sharedGroups = useSharedGroups();
+  const sharedMembers = useSharedMemberMap();
+  const sharedNets = useSharedNets();
+  const sharedActive = useSharedGroupActivity();
+  const sharedPeople = useSharedPeople();
+  const me = useSharedSnapshot().me;
+  const sharedTotals = useSharedTotals();
+  // Shared groups need the server set up for them; until then a new group is a private one.
+  const sharedReady = useShared((s) => s.status !== 'unavailable');
+  const groupCount = sharedGroups.length + groups.length;
   const [showArchived, setShowArchived] = useState(false);
 
   const { listed, archived } = useMemo(() => {
@@ -39,7 +55,10 @@ export function PeopleScreen() {
     return { listed: live, archived: everyone.filter((p) => !live.includes(p)) };
   }, [everyone, balances]);
   const sections = useMemo(() => sortBalances(listed, balances), [listed, balances]);
-  const totals = useMemo(() => owedTotals(new Map(listed.map((p) => [p.id, balances.get(p.id) ?? 0]))), [listed, balances]);
+  const totals = useMemo(() => {
+    const own = owedTotals(new Map(listed.map((p) => [p.id, balances.get(p.id) ?? 0])));
+    return { owedToMe: own.owedToMe + sharedTotals.owedToMe, iOwe: own.iOwe + sharedTotals.iOwe };
+  }, [listed, balances, sharedTotals]);
   const currency = useBaseCurrency();
   const hideAmounts = usePrefs((s) => s.hideAmounts);
   const open = totals.owedToMe > 0 || totals.iOwe > 0;
@@ -56,7 +75,7 @@ export function PeopleScreen() {
       }
     >
       <div className="flex flex-col gap-5">
-        {everyone.length === 0 && groups.length === 0 ? (
+        {everyone.length === 0 && groupCount === 0 ? (
           <EmptyCard
             title="No one yet"
             action={
@@ -135,16 +154,19 @@ export function PeopleScreen() {
 
               <div className="mt-7 lg:mt-0">
               <Section title="Groups and trips">
-                {groups.slice(0, 4).map((g) => (
+                {sharedGroups.slice(0, 4).map((g) => (
+                  <SharedGroupRow key={g.id} group={g} members={sharedMembers.get(g.id) ?? []} net={sharedNets.get(g.id) ?? 0} active={sharedActive.has(g.id)} me={me} people={sharedPeople} />
+                ))}
+                {groups.slice(0, Math.max(0, 4 - sharedGroups.length)).map((g) => (
                   <GroupRow key={g.id} group={g} members={members.get(g.id)?.length ?? 0} />
                 ))}
-                {groups.length > 4 ? (
+                {groupCount > 4 ? (
                   <Link to="/groups" className="row flex min-h-12 items-center justify-between px-4 text-body font-medium text-tint hover:bg-press/60 active:bg-press">
-                    All {groups.length} groups
+                    All {groupCount} groups
                     <CaretRight size={13} weight="bold" aria-hidden />
                   </Link>
                 ) : null}
-                <button type="button" onClick={() => setNewGroup(true)} className="row flex min-h-12 w-full items-center gap-2 px-4 text-left text-body font-medium text-tint hover:bg-press/60 active:bg-press">
+                <button type="button" onClick={() => (sharedReady ? setNewShared(true) : setNewGroup(true))} className="row flex min-h-12 w-full items-center gap-2 px-4 text-left text-body font-medium text-tint hover:bg-press/60 active:bg-press">
                   <Plus size={16} weight="bold" aria-hidden />
                   New group or trip
                 </button>
@@ -157,6 +179,7 @@ export function PeopleScreen() {
       <PersonSheet open={adding} onClose={() => setAdding(false)} />
       <LendSheet open={lending} onClose={() => setLending(false)} />
       <GroupSheet open={newGroup} onClose={() => setNewGroup(false)} />
+      <SharedGroupSheet open={newShared} onClose={() => setNewShared(false)} onSaved={(id) => go(`/shared/${id}`)} onPrivate={() => setNewGroup(true)} />
     </Screen>
   );
 }

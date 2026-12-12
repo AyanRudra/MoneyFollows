@@ -357,7 +357,7 @@ const PLACEHOLDER_RECEIPT = `<svg xmlns="http://www.w3.org/2000/svg" width="1080
 
 /**
  * @param {object} fixture  the result of buildFixture()
- * @param {object} opts     nowMs; firstRun (no accounts yet); join 'ok'|'exists'|'invalid' (account creation); signIn 'ok'|'fail'; latency (ms); restDown
+ * @param {object} opts     nowMs; firstRun (no accounts yet); join 'ok'|'exists'|'invalid' (account creation); signIn 'ok'|'fail'; latency (ms); restDown; sharedDown (mf_shared_* answer 404, as before the migration)
  */
 export function createBackend(fixture, opts = {}) {
   const nowMs = opts.nowMs ?? fixture.now.ms;
@@ -369,7 +369,7 @@ export function createBackend(fixture, opts = {}) {
   for (const t of TABLES) db[t] = structuredClone(fixture.rows[t] ?? []);
   const blobs = new Map();
   const log = [];
-  const state = { restDown: Boolean(opts.restDown), firstRun: Boolean(opts.firstRun), join: opts.join ?? 'ok', signIn: opts.signIn ?? 'ok', latency: opts.latency ?? 0 };
+  const state = { restDown: Boolean(opts.restDown), firstRun: Boolean(opts.firstRun), join: opts.join ?? 'ok', signIn: opts.signIn ?? 'ok', latency: opts.latency ?? 0, sharedDown: Boolean(opts.sharedDown) };
   /** Extra Edge Function routes: backend.routes.share = (req) => ({ status, body }). Used by later features. */
   const routes = {};
   const sockets = new Set();
@@ -646,9 +646,157 @@ export function createBackend(fixture, opts = {}) {
       if (sub === '/logout') return reply(204, undefined);
       return reply(404, {});
     }
-    if (path.startsWith('/rest/v1/rpc/')) return reply(404, { code: 'PGRST202', message: 'No such function in the QA mock' });
+    if (path.startsWith('/rest/v1/rpc/')) {
+      const fn = path.slice('/rest/v1/rpc/'.length);
+      if (state.sharedDown || !fn.startsWith('mf_shared_')) return reply(404, { code: 'PGRST202', message: 'No such function in the QA mock' });
+      let args = {};
+      try { args = JSON.parse(body || '{}'); } catch { /* empty */ }
+      try {
+        return sharedRpc(fn, args);
+      } catch (e) {
+        if (e instanceof PgError) return errorBody(e);
+        throw e;
+      }
+    }
     if (path.startsWith('/rest/v1/')) return rest(method, path.slice('/rest/v1/'.length), u, h, body);
     return reply(404, {});
+  }
+
+  // ── Shared groups (mirrors supabase/migrations/20261213000000_shared_groups.sql) ──
+  // The signed-in person is USER_ID; the other accounts exist only here.
+  const shared = structuredClone(fixture.shared ?? { people: [], groups: [], members: [], expenses: [], settlements: [] });
+  const ME = USER_ID;
+  const sharedErr = (code, message) => new PgError(code === '42501' ? 403 : 400, code, message);
+  const activeIn = (g, u) => shared.members.some((m) => m.group_id === g && m.user_id === u && !m.left_at);
+  const sharedNet = (g, u) => {
+    let n = 0;
+    for (const e of shared.expenses) {
+      if (e.group_id !== g || e.deleted_at) continue;
+      if (e.paid_by === u) n += e.amount;
+      for (const sp of e.splits) if (sp.user_id === u) n -= sp.amount;
+    }
+    for (const t of shared.settlements) {
+      if (t.group_id !== g || t.deleted_at) continue;
+      if (t.from_user === u) n += t.amount;
+      if (t.to_user === u) n -= t.amount;
+    }
+    return n;
+  };
+  const sharedTouch = (row) => { row.updated_at = serverNow(); return row; };
+  function sharedRpc(fn, a) {
+    const mustBeIn = (g) => { if (!activeIn(g, ME)) throw sharedErr('42501', 'You are not in this group.'); };
+    switch (fn) {
+      case 'mf_shared_snapshot': {
+        const gids = new Set(shared.members.filter((m) => m.user_id === ME && !m.left_at).map((m) => m.group_id));
+        const byTimeDesc = (k) => (x, y) => (x[k] < y[k] ? 1 : x[k] > y[k] ? -1 : 0);
+        return reply(200, {
+          me: ME,
+          groups: shared.groups.filter((g) => gids.has(g.id) && !g.deleted_at).sort(byTimeDesc('created_at')).map(({ deleted_at: _d, ...g }) => g),
+          members: shared.members.filter((m) => gids.has(m.group_id)).map(({ group_id, user_id, created_at, left_at }) => ({ group_id, user_id, created_at, left_at })),
+          expenses: shared.expenses.filter((e) => gids.has(e.group_id) && !e.deleted_at).sort(byTimeDesc('occurred_at')).map(({ deleted_at: _d, ...e }) => ({ ...e, payer_account_id: e.paid_by === ME ? e.payer_account_id : null })),
+          settlements: shared.settlements.filter((t) => gids.has(t.group_id) && !t.deleted_at).sort(byTimeDesc('occurred_at')).map(({ deleted_at: _d, ...t }) => ({ ...t, from_account_id: t.from_user === ME ? t.from_account_id : null, to_account_id: t.to_user === ME ? t.to_account_id : null })),
+          people: [...shared.people].sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase())),
+        });
+      }
+      case 'mf_shared_create_group': {
+        const name = String(a.p_name ?? '').trim();
+        if (name.length < 1 || name.length > 60) throw sharedErr('23514', 'new row for relation "shared_groups" violates check constraint');
+        const list = a.p_members ?? [];
+        if (list.length > 50) throw sharedErr('22023', 'A group can have up to 50 people.');
+        const stamp = serverNow();
+        const id = crypto.randomUUID();
+        shared.groups.push({ id, created_by: ME, name, kind: a.p_kind ?? 'trip', emoji: String(a.p_emoji ?? '').trim() || null, color: a.p_color ?? 'teal', created_at: stamp, updated_at: stamp, deleted_at: null });
+        for (const u of [ME, ...list.filter((u) => u !== ME && shared.people.some((p) => p.user_id === u))]) {
+          if (!shared.members.some((m) => m.group_id === id && m.user_id === u)) shared.members.push({ group_id: id, user_id: u, added_by: ME, created_at: serverNow(), updated_at: stamp, left_at: null });
+        }
+        return reply(200, JSON.stringify(id));
+      }
+      case 'mf_shared_update_group': {
+        mustBeIn(a.p_group);
+        const g = shared.groups.find((x) => x.id === a.p_group);
+        Object.assign(g, { name: String(a.p_name).trim(), kind: a.p_kind ?? g.kind, emoji: String(a.p_emoji ?? '').trim() || null, color: a.p_color ?? g.color });
+        sharedTouch(g);
+        return reply(204, undefined);
+      }
+      case 'mf_shared_add_members': {
+        mustBeIn(a.p_group);
+        const list = a.p_members ?? [];
+        if (shared.members.filter((m) => m.group_id === a.p_group && !m.left_at).length + list.length > 50) throw sharedErr('22023', 'A group can have up to 50 people.');
+        for (const u of list) {
+          if (!shared.people.some((p) => p.user_id === u)) continue;
+          const m = shared.members.find((x) => x.group_id === a.p_group && x.user_id === u);
+          if (!m) shared.members.push({ group_id: a.p_group, user_id: u, added_by: ME, created_at: serverNow(), updated_at: serverNow(), left_at: null });
+          else if (m.left_at) Object.assign(sharedTouch(m), { left_at: null, added_by: ME });
+        }
+        return reply(204, undefined);
+      }
+      case 'mf_shared_remove_member': {
+        mustBeIn(a.p_group);
+        if (sharedNet(a.p_group, a.p_user) !== 0) throw sharedErr('22023', 'Settle up first: there is still a balance to clear.');
+        const m = shared.members.find((x) => x.group_id === a.p_group && x.user_id === a.p_user && !x.left_at);
+        if (m) sharedTouch(m).left_at = serverNow();
+        return reply(204, undefined);
+      }
+      case 'mf_shared_save_expense': {
+        const e = a.p_expense ?? {};
+        mustBeIn(e.group_id);
+        const id = e.id || crypto.randomUUID();
+        const old = shared.expenses.find((x) => x.id === id);
+        if (old && (old.created_by !== ME || old.group_id !== e.group_id)) throw sharedErr('42501', 'Only the person who added this expense can change it.');
+        if (!activeIn(e.group_id, e.paid_by)) throw sharedErr('22023', 'Whoever paid must be in the group.');
+        const splits = e.splits ?? [];
+        const users = new Set(splits.map((x) => x.user_id));
+        if (!splits.length || users.size !== splits.length || splits.some((x) => !(Number(x.amount) > 0) || !activeIn(e.group_id, x.user_id))) throw sharedErr('22023', 'Split it between people in the group.');
+        const amount = Number(e.amount);
+        if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000_000) throw sharedErr('23514', 'new row for relation "shared_expenses" violates check constraint');
+        if (splits.reduce((n, x) => n + Number(x.amount), 0) !== amount) throw sharedErr('22023', 'The split has to add up to the amount.');
+        const description = String(e.description ?? '').trim();
+        if (description.length < 1 || description.length > 80) throw sharedErr('23514', 'new row for relation "shared_expenses" violates check constraint');
+        const stamp = serverNow();
+        const row = {
+          id, group_id: e.group_id, created_by: old?.created_by ?? ME, paid_by: e.paid_by, amount, description,
+          category_hint: String(e.category_hint ?? '').trim() || null,
+          payer_account_id: e.paid_by === ME ? e.payer_account_id || null : null,
+          occurred_at: e.occurred_at || stamp, note: String(e.note ?? '').trim() || null,
+          created_at: old?.created_at ?? stamp, updated_at: stamp, deleted_at: null,
+          splits: splits.map((x) => ({ user_id: x.user_id, amount: Number(x.amount) })),
+        };
+        if (old) Object.assign(old, row);
+        else shared.expenses.push(row);
+        return reply(200, JSON.stringify(id));
+      }
+      case 'mf_shared_delete_expense': {
+        const e = shared.expenses.find((x) => x.id === a.p_id && x.created_by === ME && activeIn(x.group_id, ME));
+        if (!e) throw sharedErr('42501', 'Only the person who added this expense can delete it.');
+        sharedTouch(e).deleted_at = a.p_restore ? null : serverNow();
+        return reply(204, undefined);
+      }
+      case 'mf_shared_save_settlement': {
+        const t = a.p_settlement ?? {};
+        mustBeIn(t.group_id);
+        if (!activeIn(t.group_id, t.from_user) || !activeIn(t.group_id, t.to_user)) throw sharedErr('22023', 'Both people must be in the group.');
+        const amount = Number(t.amount);
+        if (!Number.isInteger(amount) || amount <= 0 || t.from_user === t.to_user) throw sharedErr('23514', 'new row for relation "shared_settlements" violates check constraint');
+        const id = t.id || crypto.randomUUID();
+        if (!shared.settlements.some((x) => x.id === id)) {
+          const stamp = serverNow();
+          shared.settlements.push({
+            id, group_id: t.group_id, created_by: ME, from_user: t.from_user, to_user: t.to_user, amount,
+            from_account_id: t.from_user === ME ? t.account_id || null : null, to_account_id: t.to_user === ME ? t.account_id || null : null,
+            occurred_at: t.occurred_at || stamp, note: String(t.note ?? '').trim() || null, created_at: stamp, updated_at: stamp, deleted_at: null,
+          });
+        }
+        return reply(200, JSON.stringify(id));
+      }
+      case 'mf_shared_delete_settlement': {
+        const t = shared.settlements.find((x) => x.id === a.p_id && x.created_by === ME && activeIn(x.group_id, ME));
+        if (!t) throw sharedErr('42501', 'Only the person who recorded this payment can delete it.');
+        sharedTouch(t).deleted_at = a.p_restore ? null : serverNow();
+        return reply(204, undefined);
+      }
+      default:
+        return reply(404, { code: 'PGRST202', message: 'No such function in the QA mock' });
+    }
   }
 
   // ── Realtime (Phoenix channels) ─────────────────────────────────────────
@@ -710,7 +858,7 @@ export function createBackend(fixture, opts = {}) {
     return full;
   }
 
-  return { db, log, blobs, state, routes, request, attachSocket, emit, remoteEdit, remoteInsert, serverNow, fixture };
+  return { db, shared, log, blobs, state, routes, request, attachSocket, emit, remoteEdit, remoteInsert, serverNow, fixture };
 }
 
 /** For logs and the README: a short fingerprint of a fixture, so two runs can be compared at a glance. */

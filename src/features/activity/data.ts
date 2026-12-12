@@ -1,15 +1,32 @@
 // Writes and helpers for Activity: delete and Undo, duplicate, bulk edit, the review inbox,
 // saved filters and Recently deleted. Screens call these; none of them touch the network.
 
+import { sharedRefOf } from '@core/shared.ts';
 import type { Category, Transaction } from '@core/types.ts';
 import { newId, patchProfile, purge, putAll, remove, restore, useDB, type TableName } from '@/data/store';
 import type { QuickAddPrefill } from '@/features/quickadd/store';
+import { sharedGroupName } from '@/features/shared/data';
+import { toast } from '@/ui/Toast';
 
 // ─── delete, duplicate ──────────────────────────────────────────────────────
 
-/** Soft-delete a transaction with its lines, shares and receipts; the returned stamp is not needed for Undo. */
+/**
+ * Soft-delete a transaction with its lines, shares and receipts; the returned stamp is not needed
+ * for Undo. A row that comes from a shared group follows the group, so it is changed there instead.
+ */
 export function deleteTransaction(id: string): boolean {
+  const t = useDB.getState().rows.transactions[id];
+  if (t && sharedRefOf(t)) {
+    toast(`This comes from ${groupLabel(t)}. Change or delete it in the group.`, { tone: 'info' });
+    return false;
+  }
   return remove('transactions', id) !== null;
+}
+
+/** The shared group a managed row comes from, for messages. */
+function groupLabel(t: Pick<Transaction, 'meta'>): string {
+  const ref = sharedRefOf(t);
+  return (ref && sharedGroupName(ref.group)) ?? 'a shared group';
 }
 
 export function undoDelete(id: string): void {
@@ -37,8 +54,8 @@ export function duplicatePrefill(t: Transaction): QuickAddPrefill {
   };
 }
 
-/** Quick Add can edit these; adjustments (a reconcile) are edited from their account. */
-export const isEditable = (t: Transaction) => t.kind !== 'adjustment';
+/** Quick Add can edit these; adjustments (a reconcile) are edited from their account, shared-group rows in their group. */
+export const isEditable = (t: Transaction) => t.kind !== 'adjustment' && !sharedRefOf(t);
 
 // ─── bulk edit ──────────────────────────────────────────────────────────────
 
@@ -98,7 +115,9 @@ export function bulkAddTags(ids: readonly string[], tags: readonly string[]): Bu
 /** Move to another account. A transfer cannot end up going from an account to itself. */
 export function bulkSetAccount(ids: readonly string[], accountId: string): BulkResult {
   return applyBulk(ids, (t) => {
-    if (t.kind === 'adjustment') return null;
+    if (t.kind === 'adjustment' && !sharedRefOf(t)) return null;
+    // Someone else paid this shared expense: none of your accounts moved.
+    if (sharedRefOf(t)?.side === 'share') return null;
     if (t.kind === 'transfer' && t.to_account_id === accountId) return null;
     return t.account_id === accountId ? {} : { account_id: accountId };
   });
@@ -106,13 +125,20 @@ export function bulkSetAccount(ids: readonly string[], accountId: string): BulkR
 
 export interface BulkDeleteResult {
   deleted: number;
+  /** Rows from shared groups, left alone: they change in their group. */
+  skipped: number;
   undo: () => void;
 }
 
 export function bulkDelete(ids: readonly string[]): BulkDeleteResult {
+  const rows = useDB.getState().rows.transactions;
   const done: string[] = [];
-  for (const id of ids) if (remove('transactions', id) !== null) done.push(id);
-  return { deleted: done.length, undo: () => done.forEach((id) => restore('transactions', id)) };
+  let skipped = 0;
+  for (const id of ids) {
+    if (rows[id] && sharedRefOf(rows[id])) skipped++;
+    else if (remove('transactions', id) !== null) done.push(id);
+  }
+  return { deleted: done.length, skipped, undo: () => done.forEach((id) => restore('transactions', id)) };
 }
 
 // ─── the review inbox ───────────────────────────────────────────────────────
@@ -126,6 +152,7 @@ export function acceptReview(ids: readonly string[]): BulkResult {
 }
 
 export function sourceLabel(t: Pick<Transaction, 'source' | 'meta'>): string {
+  if (sharedRefOf(t)) return `From ${groupLabel(t)}`;
   const last4 = typeof t.meta?.bank_last4 === 'string' ? ` · card ending ${t.meta.bank_last4}` : '';
   switch (t.source) {
     case 'sms': return `From an SMS${last4}`;
@@ -207,7 +234,8 @@ export function deletedItems(rows: ReturnType<typeof useDB.getState>['rows'], no
   const out: DeletedItem[] = [];
   const cats = rows.categories;
   for (const t of Object.values(rows.transactions)) {
-    if (!t.deleted_at) continue;
+    // A shared-group row leaves when its expense is deleted in the group, and comes back with it.
+    if (!t.deleted_at || sharedRefOf(t)) continue;
     const cat = t.category_id ? cats[t.category_id] : undefined;
     out.push({
       table: 'transactions',

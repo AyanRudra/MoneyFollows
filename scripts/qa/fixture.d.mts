@@ -4,6 +4,7 @@ import type {
   NetWorthSnapshot, Payee, PaymentMode, Person, Profile, Recurring, Rule, Settlement, Share, ShareLink, Template,
   Transaction, TransactionLine,
 } from '../../supabase/functions/_shared/core/types.ts';
+import type { SharedExpense, SharedGroup, SharedMember, SharedPerson, SharedSettlement } from '../../supabase/functions/_shared/core/shared.ts';
 
 export interface FixtureRows {
   payment_modes: PaymentMode[];
@@ -31,13 +32,23 @@ export interface FixtureRows {
   net_worth_snapshots: NetWorthSnapshot[];
 }
 export type FixtureVariant = 'student' | 'stress' | 'empty';
+export interface FixtureShared {
+  people: SharedPerson[];
+  groups: Array<SharedGroup & { deleted_at: string | null }>;
+  members: Array<SharedMember & { added_by: string | null; updated_at: string }>;
+  expenses: Array<SharedExpense & { deleted_at: string | null }>;
+  settlements: Array<SharedSettlement & { deleted_at: string | null }>;
+}
 export interface Fixture {
   user: { id: string; email: string; display_name: string };
   profile: Profile;
   rows: FixtureRows;
   now: { date: string; min: number; ms: number };
   variant: FixtureVariant;
+  /** The server's shared-group tables, for mf_shared_* in the mock. */
+  shared: FixtureShared;
 }
+export const SHARED_PEOPLE: { rahul: string; dev: string; sneha: string };
 export const TZ: string;
 export const USER_ID: string;
 export const EMAIL: string;

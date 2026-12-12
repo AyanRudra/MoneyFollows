@@ -82,6 +82,7 @@ export function nowIST() {
  * @param {'ok'|'fail'} [o.signIn]     what the mock does with a password sign-in
  * @param {number} [o.latency]         ms added to every mock response
  * @param {boolean} [o.restDown]       every table read and write fails with 503
+ * @param {boolean} [o.sharedDown]     the shared-group functions answer 404 (the server before that migration)
  * @param {'webkit'|'chromium'} [o.engine]  chromium only to judge backdrop blur
  * @param {boolean} [o.headed]         a visible window (a hands-on preview)
  * @param {boolean} [o.liveClock]      let time run from `today` instead of freezing it
@@ -97,7 +98,7 @@ export async function open(o = {}) {
 
   const fixture = o.fixture ?? buildFixture({ today: o.today ?? o.now ?? nowIST(), variant });
   const nowMs = fixture.now.ms;
-  const backend = createBackend(fixture, { nowMs, firstRun: o.firstRun, join: o.join ?? 'ok', signIn: o.signIn ?? 'ok', latency: o.latency, restDown: o.restDown });
+  const backend = createBackend(fixture, { nowMs, firstRun: o.firstRun, join: o.join ?? 'ok', signIn: o.signIn ?? 'ok', latency: o.latency, restDown: o.restDown, sharedDown: o.sharedDown });
 
   const context = await (await browser(o.engine, o.headed)).newContext({
     viewport: device.viewport,

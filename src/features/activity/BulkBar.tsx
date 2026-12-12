@@ -135,7 +135,9 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
             onSelect: () => {
               const r = bulkDelete(ids);
               haptic('warning');
-              toast(`Deleted ${plural(r.deleted, 'transaction')}`, { action: { label: 'Undo', run: r.undo } });
+              const left = r.skipped ? ` ${plural(r.skipped, 'shared-group entry', 'shared-group entries')} stayed: change ${r.skipped === 1 ? 'it' : 'them'} in the group.` : '';
+              if (r.deleted) toast(`Deleted ${plural(r.deleted, 'transaction')}.${left}`, { action: { label: 'Undo', run: r.undo } });
+              else if (r.skipped) toast(`Shared-group entries change in their group.`, { tone: 'info' });
               onDone();
             },
           },

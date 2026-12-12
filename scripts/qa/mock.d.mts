@@ -16,9 +16,11 @@ export interface MockReply {
 }
 export interface MockBackend {
   db: Record<string, Array<Record<string, any>>>;
+  /** The shared-group tables (mf_shared_* read and write these). */
+  shared: Fixture['shared'];
   log: string[];
   blobs: Map<string, { body: Buffer; type: string }>;
-  state: { restDown: boolean; firstRun: boolean; join: string; signIn: string; latency: number };
+  state: { restDown: boolean; firstRun: boolean; join: string; signIn: string; latency: number; sharedDown: boolean };
   routes: Record<string, (req: { method: string; sub: string; body: string }) => MockReply>;
   request(req: MockRequest): Promise<MockReply>;
   attachSocket(ws: unknown): void;
@@ -28,6 +30,6 @@ export interface MockBackend {
   serverNow(): string;
   fixture: Fixture;
 }
-export function createBackend(fixture: Fixture, opts?: { nowMs?: number; firstRun?: boolean; join?: string; signIn?: string; latency?: number; restDown?: boolean }): MockBackend;
+export function createBackend(fixture: Fixture, opts?: { nowMs?: number; firstRun?: boolean; join?: string; signIn?: string; latency?: number; restDown?: boolean; sharedDown?: boolean }): MockBackend;
 export function session(nowMs: number, user?: { display_name?: string }): Record<string, any>;
 export function fingerprint(fixture: Fixture): string;

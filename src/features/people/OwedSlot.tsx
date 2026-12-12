@@ -10,6 +10,9 @@ import { spokenAmountText } from '@/features/settings/privacy';
 import { useBaseCurrency } from '@/data/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Amount } from '@/ui/Amount';
+import type { SharedGroup } from '@core/shared.ts';
+import { GroupPlate } from '../groups/GroupRow';
+import { useSharedGroups, useSharedNets, useSharedTotals } from '../shared/data';
 import { PersonAvatar } from './PersonAvatar';
 import { balanceWord, BalanceAmount } from './parts';
 import { useAllPeople, usePersonBalances } from './data';
@@ -19,13 +22,20 @@ export function OwedCard() {
   const balances = usePersonBalances();
   const currency = useBaseCurrency();
   const hideAmounts = usePrefs((s) => s.hideAmounts);
+  const sharedGroups = useSharedGroups();
+  const sharedNets = useSharedNets();
+  const sharedTotals = useSharedTotals();
   const { rows, totals } = useMemo(() => {
     const open = people.map((p) => ({ person: p, balance: balances.get(p.id) ?? 0 })).filter((r) => r.balance !== 0);
+    const groupsOpen = sharedGroups.map((g) => ({ group: g, balance: sharedNets.get(g.id) ?? 0 })).filter((r) => r.balance !== 0);
+    const own = owedTotals(new Map(open.map((r) => [r.person.id, r.balance])));
+    type Item = { person: Person; group?: undefined; balance: number } | { group: SharedGroup; person?: undefined; balance: number };
+    const all: Item[] = [...open, ...groupsOpen];
     return {
-      rows: open.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)).slice(0, 3),
-      totals: owedTotals(new Map(open.map((r) => [r.person.id, r.balance]))),
+      rows: all.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)).slice(0, 3),
+      totals: { owedToMe: own.owedToMe + sharedTotals.owedToMe, iOwe: own.iOwe + sharedTotals.iOwe },
     };
-  }, [people, balances]);
+  }, [people, balances, sharedGroups, sharedNets, sharedTotals]);
   if (!rows.length) return null;
 
   return (
@@ -48,11 +58,17 @@ export function OwedCard() {
         </Link>
       </div>
       <ul>
-        {rows.map(({ person, balance }) => (
-          <li key={person.id}>
-            <OwedPersonLink person={person} balance={balance} />
-          </li>
-        ))}
+        {rows.map((r) =>
+          r.person ? (
+            <li key={r.person.id}>
+              <OwedPersonLink person={r.person} balance={r.balance} />
+            </li>
+          ) : (
+            <li key={r.group.id}>
+              <OwedGroupLink group={r.group} balance={r.balance} />
+            </li>
+          ),
+        )}
       </ul>
     </section>
   );
@@ -72,6 +88,26 @@ function OwedPersonLink({ person, balance }: { person: Person; balance: number }
       <span className="shrink-0 text-right" aria-hidden>
         <BalanceAmount balance={balance} size="body" />
         <span className="block text-footnote text-ink-2">{balanceWord(balance)}</span>
+      </span>
+    </Link>
+  );
+}
+
+function OwedGroupLink({ group, balance }: { group: SharedGroup; balance: number }) {
+  const currency = useBaseCurrency();
+  const hideAmounts = usePrefs((s) => s.hideAmounts);
+  const word = balance > 0 ? 'you are owed' : 'you owe';
+  return (
+    <Link
+      to={`/shared/${group.id}`}
+      aria-label={`${group.name}, ${word} ${spokenAmountText(Math.abs(balance), currency, hideAmounts)}`}
+      className="flex min-h-[56px] items-center gap-3 px-4 py-1.5 transition-colors duration-150 active:bg-press"
+    >
+      <GroupPlate group={group} size={34} />
+      <span className="min-w-0 flex-1 truncate text-body">{group.name}</span>
+      <span className="shrink-0 text-right" aria-hidden>
+        <BalanceAmount balance={balance} size="body" />
+        <span className="block text-footnote text-ink-2">{word}</span>
       </span>
     </Link>
   );

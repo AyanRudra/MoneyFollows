@@ -145,8 +145,65 @@ export function buildFixture({ today, variant = 'student' } = {}) {
   if (!['student', 'stress', 'empty'].includes(variant)) throw new Error(`Unknown variant ${variant}. Use student, stress or empty.`);
   const now = resolveNow(today);
   const user = { id: USER_ID, email: EMAIL, display_name: 'Amish' };
-  if (variant === 'empty') return buildEmpty(now, user);
-  return buildFull(now, variant, user);
+  if (variant === 'empty') return { ...buildEmpty(now, user), shared: buildShared(now, user, false) };
+  return { ...buildFull(now, variant, user), shared: buildShared(now, user, true) };
+}
+
+// ─── shared groups (other accounts on this Money Follows) ───────────────────
+// What the server's shared tables hold, shaped like mf_shared_snapshot() (amounts in paise).
+// The app writes the signed-in person's side into their own ledger when it loads.
+
+export const SHARED_PEOPLE = {
+  rahul: '2b5e8c41-7d3a-4f19-8e6b-0c9d1a2f3e40',
+  dev: '3c6f9d52-8e4b-4a2a-9f7c-1d0e2b3f4a51',
+  sneha: '4d7a0e63-9f5c-4b3b-8a8d-2e1f3c4a5b62',
+};
+
+function buildShared(now, user, full) {
+  const at = (daysAgo, min = 20 * 60) => iso(msOf(addDays(now.date, -daysAgo), min));
+  const people = [
+    { user_id: user.id, name: user.display_name, email: EMAIL },
+    ...(full
+      ? [
+          { user_id: SHARED_PEOPLE.rahul, name: 'Rahul Verma', email: 'rahul@example.test' },
+          { user_id: SHARED_PEOPLE.dev, name: 'Dev Shah', email: 'dev@example.test' },
+          { user_id: SHARED_PEOPLE.sneha, name: 'Sneha Iyer', email: 'sneha@example.test' },
+        ]
+      : []),
+  ];
+  if (!full) return { people, groups: [], members: [], expenses: [], settlements: [] };
+  const me = user.id;
+  const { rahul, dev } = SHARED_PEOPLE;
+  const flat = uuidFor('shared:flat');
+  const created = at(40, 11 * 60);
+  const groups = [{ id: flat, created_by: rahul, name: 'Flat 4B', kind: 'home', emoji: '🏠', color: 'indigo', created_at: created, updated_at: created, deleted_at: null }];
+  const members = [me, rahul, dev].map((user_id, i) => ({ group_id: flat, user_id, added_by: rahul, created_at: iso(Date.parse(created) + i * 1000), updated_at: created, left_at: null }));
+  const exp = (key, o) => ({
+    id: uuidFor(`shared:expense:${key}`),
+    group_id: flat,
+    created_by: o.by,
+    paid_by: o.by,
+    amount: o.amount,
+    description: o.description,
+    category_hint: o.hint,
+    payer_account_id: o.by === me ? uuidFor('account:hdfc') : null,
+    occurred_at: at(o.ago),
+    note: null,
+    created_at: at(o.ago),
+    updated_at: at(o.ago),
+    deleted_at: null,
+    splits: o.splits ?? splitEven(o.amount, 3).map((amount, i) => ({ user_id: [me, rahul, dev][i], amount })),
+  });
+  const expenses = [
+    exp('wifi', { by: rahul, amount: rupees(1180), description: 'Airtel WiFi', hint: 'Internet', ago: 21 }),
+    exp('groceries', { by: me, amount: rupees(2460), description: 'Big Basket order', hint: 'Groceries', ago: 12 }),
+    exp('cleaning', { by: dev, amount: rupees(900), description: 'Deep cleaning', hint: 'Home & essentials', ago: 8 }),
+    exp('pizza', { by: rahul, amount: rupees(1350), description: 'Pizza night', hint: 'Movie night', ago: 3, splits: [{ user_id: me, amount: rupees(450) }, { user_id: rahul, amount: rupees(900) }] }),
+  ];
+  const settlements = [
+    { id: uuidFor('shared:settle:dev'), group_id: flat, created_by: dev, from_user: dev, to_user: rahul, amount: rupees(393.33), from_account_id: null, to_account_id: null, occurred_at: at(15, 9 * 60), note: null, created_at: at(15, 9 * 60), updated_at: at(15, 9 * 60), deleted_at: null },
+  ];
+  return { people, groups, members, expenses, settlements };
 }
 
 function buildEmpty(now, user) {

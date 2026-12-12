@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { accountBalances, linesByTxn, spendParts } from '@core/ledger.ts';
 import { addDays, localDateOf } from '@core/dates.ts';
 import { payeeKey } from '@core/text.ts';
-import { buildFixture, summarize, TABLES, TZ, USER_ID, type Fixture, type FixtureRows } from '../scripts/qa/fixture.mjs';
+import { sharedStanding } from '@core/shared.ts';
+import { buildFixture, SHARED_PEOPLE, summarize, TABLES, TZ, USER_ID, type Fixture, type FixtureRows } from '../scripts/qa/fixture.mjs';
 import { createBackend } from '../scripts/qa/mock.mjs';
 
 /** The exact column set of each row type, listed by hand from supabase/functions/_shared/core/types.ts. */
@@ -476,6 +477,28 @@ describe('variants and determinism', () => {
   }
 });
 
+// ─── shared groups ──────────────────────────────────────────────────────────
+
+describe('shared-group fixture', () => {
+  it('has Flat 4B with two other accounts, splits that add up, and nothing in the empty variant', () => {
+    const { shared } = student;
+    expect(shared.people.map((p) => p.user_id)).toEqual(expect.arrayContaining([USER_ID, SHARED_PEOPLE.rahul, SHARED_PEOPLE.dev]));
+    const flat = shared.groups.find((g) => g.name === 'Flat 4B')!;
+    expect(shared.members.filter((m) => m.group_id === flat.id && !m.left_at).map((m) => m.user_id).sort()).toEqual([USER_ID, SHARED_PEOPLE.rahul, SHARED_PEOPLE.dev].sort());
+    for (const e of shared.expenses) {
+      expect(Number.isInteger(e.amount)).toBe(true);
+      expect(e.splits.reduce((n, x) => n + x.amount, 0)).toBe(e.amount);
+      expect(Date.parse(e.occurred_at)).toBeLessThanOrEqual(student.now.ms);
+    }
+    expect(new Set(shared.expenses.map((e) => e.paid_by)).size).toBe(3);
+    const standing = sharedStanding(USER_ID, shared.expenses, shared.settlements);
+    expect([...standing.nets.values()].reduce((a, b) => a + b, 0)).toBe(0);
+    expect(standing.plan.length).toBeGreaterThan(0);
+    expect(empty.shared.groups).toEqual([]);
+    expect(empty.shared.people).toHaveLength(1);
+  });
+});
+
 // ─── the mock backend ───────────────────────────────────────────────────────
 
 describe('mock backend', () => {
@@ -561,5 +584,35 @@ describe('mock backend', () => {
     expect(b.db.transactions).toHaveLength(0);
     const down = createBackend(student, { restDown: true });
     expect((await call(down, 'GET', '/rest/v1/accounts')).status).toBe(503);
+  });
+
+  it('runs the shared-group functions with the same rules as the database', async () => {
+    const b = createBackend(student);
+    const rpc = (fn: string, args: object = {}) => call(b, 'POST', `/rest/v1/rpc/${fn}`, args);
+    const snap = json(await rpc('mf_shared_snapshot'));
+    expect(snap.me).toBe(USER_ID);
+    const flat = snap.groups[0];
+    expect(flat.name).toBe('Flat 4B');
+    // Only my own account ids come back.
+    expect(snap.expenses.every((e: { paid_by: string; payer_account_id: string | null }) => e.paid_by === USER_ID || e.payer_account_id === null)).toBe(true);
+
+    const expense = { group_id: flat.id, paid_by: USER_ID, amount: 90000, description: 'Dinner', splits: [{ user_id: USER_ID, amount: 30000 }, { user_id: SHARED_PEOPLE.rahul, amount: 30000 }, { user_id: SHARED_PEOPLE.dev, amount: 30000 }] };
+    expect(json(await rpc('mf_shared_save_expense', { p_expense: { ...expense, amount: 80000 } })).message).toBe('The split has to add up to the amount.');
+    expect(json(await rpc('mf_shared_save_expense', { p_expense: { ...expense, splits: [{ user_id: SHARED_PEOPLE.sneha, amount: 90000 }] } })).message).toBe('Split it between people in the group.');
+    const id = json(await rpc('mf_shared_save_expense', { p_expense: expense }));
+    expect(typeof id).toBe('string');
+    const theirs = snap.expenses.find((e: { created_by: string }) => e.created_by !== USER_ID);
+    expect((await rpc('mf_shared_delete_expense', { p_id: theirs.id })).status).toBe(403);
+    expect((await rpc('mf_shared_delete_expense', { p_id: id })).status).toBe(204);
+    expect(json(await rpc('mf_shared_snapshot')).expenses.some((e: { id: string }) => e.id === id)).toBe(false);
+    await rpc('mf_shared_delete_expense', { p_id: id, p_restore: true });
+    expect(json(await rpc('mf_shared_snapshot')).expenses.some((e: { id: string }) => e.id === id)).toBe(true);
+
+    // Nobody leaves with money still open; after settling, they can.
+    expect(json(await rpc('mf_shared_remove_member', { p_group: flat.id, p_user: SHARED_PEOPLE.dev })).message).toMatch(/Settle up first/);
+    const group = json(await rpc('mf_shared_create_group', { p_name: 'Weekend', p_kind: 'trip', p_emoji: null, p_color: 'teal', p_members: [SHARED_PEOPLE.sneha] }));
+    expect((await rpc('mf_shared_remove_member', { p_group: group, p_user: SHARED_PEOPLE.sneha })).status).toBe(204);
+    expect(json(await rpc('mf_shared_snapshot')).groups.map((g: { name: string }) => g.name)).toContain('Weekend');
+    expect((await call(createBackend(student, { sharedDown: true }), 'POST', '/rest/v1/rpc/mf_shared_snapshot', {})).status).toBe(404);
   });
 });

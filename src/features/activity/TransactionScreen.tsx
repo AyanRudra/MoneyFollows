@@ -4,12 +4,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
-import { Camera, CheckCircle, Clock, Copy, PencilSimple, Trash, X } from '@phosphor-icons/react';
+import { Camera, CheckCircle, Clock, Copy, PencilSimple, Trash, UsersThree, X } from '@phosphor-icons/react';
 import { fmtDateLong, fmtDateShort, fmtTime } from '@core/format.ts';
 import { localDateOf, localMinutesOf } from '@core/dates.ts';
+import { sharedRefOf } from '@core/shared.ts';
 import type { Attachment, Transaction } from '@core/types.ts';
 import { useBaseCurrency, useCategoryMap, useTable, useTimeZone } from '@/data/hooks';
-import { restore } from '@/data/store';
+import { patch, restore } from '@/data/store';
 import { useBack } from '@/lib/nav';
 import { haptic } from '@/lib/haptics';
 import { Amount } from '@/ui/Amount';
@@ -21,6 +22,9 @@ import { Sheet, SheetButton } from '@/ui/Sheet';
 import { toast } from '@/ui/Toast';
 import { openQuickAdd } from '@/features/quickadd/store';
 import { attachReceipt, receiptUrl, removeReceipt, usePendingReceipts } from '@/features/quickadd/receipts';
+import { CategorySheet } from '@/features/quickadd/CategoryPicker';
+import { AccountPicker } from '@/features/accounts/AccountPicker';
+import { nameIn, useSharedPeople, useSharedSnapshot } from '@/features/shared/data';
 import { acceptReview, deleteTransaction, duplicatePrefill, isEditable, sourceLabel, undoDelete } from './data';
 import { kindOf, rowTitle } from './TransactionRow';
 
@@ -88,6 +92,15 @@ export function TransactionDetail({ txn, onGone }: { txn: Transaction; onGone: (
   const recurring = txn.recurring_id ? recurrings[txn.recurring_id] : undefined;
   const title = rowTitle(txn, category);
 
+  // A row from a shared group: its amounts follow the group; the category and account are yours.
+  const ref = sharedRefOf(txn);
+  const shared = useSharedSnapshot();
+  const sharedPeople = useSharedPeople();
+  const sharedGroup = ref ? shared.groups.find((g) => g.id === ref.group) : undefined;
+  const sharedPayer = ref?.side === 'share' ? shared.expenses.find((e) => e.id === ref.ref)?.paid_by : undefined;
+  const [picking, setPicking] = useState<'category' | 'account' | null>(null);
+  const into = txn.kind === 'income' || (ref?.kind === 'settlement' && txn.amount > 0);
+
   const remove = () => {
     if (!deleteTransaction(txn.id)) return;
     haptic('warning');
@@ -111,7 +124,9 @@ export function TransactionDetail({ txn, onGone }: { txn: Transaction; onGone: (
         <section className="flex items-center gap-3 rounded-[22px] bg-tint-soft px-4 py-3.5" role="status">
           <div className="min-w-0 flex-1">
             <p className="text-subhead font-semibold">Needs your review</p>
-            <p className="text-footnote text-ink-2">{sourceLabel(txn)}. Check it, then accept.</p>
+            <p className="text-footnote text-ink-2">
+              {sourceLabel(txn)}. {ref ? (ref.side === 'share' ? 'Pick your category, then accept.' : txn.account_id ? 'Check the account and category, then accept.' : 'Pick the account it moved, then accept.') : 'Check it, then accept.'}
+            </p>
           </div>
           <Button
             size="sm"
@@ -180,13 +195,21 @@ export function TransactionDetail({ txn, onGone }: { txn: Transaction; onGone: (
           </>
         ) : (
           <>
-            <Row
-              title={txn.kind === 'income' ? 'Into' : 'From'}
-              detail={txn.account_id ? (accounts[txn.account_id]?.name ?? 'Deleted account') : payer ? `Paid by ${payer.name}` : 'None'}
-              to={txn.account_id && accounts[txn.account_id] ? `/accounts/${txn.account_id}` : payer ? `/people/${payer.id}` : undefined}
-            />
+            {ref && ref.side !== 'share' && !deleted ? (
+              <Row title={into ? 'Into' : 'From'} detail={txn.account_id ? (accounts[txn.account_id]?.name ?? 'Deleted account') : 'Choose'} onClick={() => setPicking('account')} chevron />
+            ) : (
+              <Row
+                title={into ? 'Into' : 'From'}
+                detail={txn.account_id ? (accounts[txn.account_id]?.name ?? 'Deleted account') : payer ? `Paid by ${payer.name}` : sharedPayer ? `Paid by ${nameIn(sharedPeople, shared.me, sharedPayer)}` : 'None'}
+                to={txn.account_id && accounts[txn.account_id] ? `/accounts/${txn.account_id}` : payer ? `/people/${payer.id}` : undefined}
+              />
+            )}
             {txn.mode_id ? <Row title="Paid with" detail={modes[txn.mode_id]?.name ?? '-'} /> : null}
-            <Row title="Category" detail={category?.name ?? 'None'} />
+            {txn.kind === 'adjustment' ? null : ref && !deleted ? (
+              <Row title="Category" detail={category?.name ?? 'Choose'} onClick={() => setPicking('category')} chevron />
+            ) : (
+              <Row title="Category" detail={category?.name ?? 'None'} />
+            )}
           </>
         )}
         <Row title="Date" detail={`${fmtDateShort(date)}, ${time.toLowerCase()}`} />
@@ -206,6 +229,7 @@ export function TransactionDetail({ txn, onGone }: { txn: Transaction; onGone: (
           />
         ) : null}
         {group ? <Row title="Group" detail={group.name} to={`/groups/${group.id}`} /> : null}
+        {ref ? <Row title="Shared group" detail={sharedGroup?.name ?? 'You left it'} to={sharedGroup ? `/shared/${sharedGroup.id}` : undefined} /> : null}
         {goal ? <Row title="Goal" detail={goal.name} to={`/goals/${goal.id}`} /> : null}
         {recurring ? <Row title="Recurring" detail={recurring.name} to={`/recurring/${recurring.id}`} /> : null}
         {txn.exclude_from_budget ? <Row title="Budget" detail="Left out" /> : null}
@@ -240,7 +264,36 @@ export function TransactionDetail({ txn, onGone }: { txn: Transaction; onGone: (
 
       {!deleted ? <Receipts txn={txn} receipts={receipts} /> : null}
 
-      {!deleted ? (
+      {!deleted && ref ? (
+        <Section title="Actions" footer="It follows the group: change or delete it there. The category and account are yours.">
+          {sharedGroup ? <Row title="Open group" icon={<UsersThree size={17} weight="bold" />} to={`/shared/${sharedGroup.id}`} /> : null}
+        </Section>
+      ) : null}
+
+      {ref && !deleted ? (
+        <>
+          <CategorySheet
+            open={picking === 'category'}
+            onClose={() => setPicking(null)}
+            kind="expense"
+            value={txn.category_id}
+            onPick={(id) => {
+              patch('transactions', txn.id, { category_id: id });
+              haptic('tick');
+              setPicking(null);
+            }}
+          />
+          <AccountPicker
+            open={picking === 'account'}
+            onClose={() => setPicking(null)}
+            value={txn.account_id}
+            onChange={(id) => patch('transactions', txn.id, { account_id: id })}
+            title={into ? 'Into' : 'From'}
+          />
+        </>
+      ) : null}
+
+      {!deleted && !ref ? (
         <Section title="Actions">
           {isEditable(txn) ? <Row title="Edit" icon={<PencilSimple size={17} weight="bold" />} onClick={() => openQuickAdd({ editId: txn.id })} chevron /> : null}
           {isEditable(txn) ? <Row title="Duplicate" icon={<Copy size={17} weight="bold" />} onClick={() => openQuickAdd(duplicatePrefill(txn))} chevron /> : null}

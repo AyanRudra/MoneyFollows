@@ -14,7 +14,7 @@ const home: Section = { root: '/', match: (p) => p === '/' };
 const activity: Section = { root: '/activity', match: (p) => starts(p, '/activity', '/txn', '/search', '/inbox', '/deleted') };
 const plan: Section = { root: '/plan', match: (p) => starts(p, '/plan', '/budgets', '/bills', '/goals', '/loans', '/recurring') };
 const insights: Section = { root: '/insights', match: (p) => starts(p, '/insights', '/recap', '/year') };
-const people: Section = { root: '/people', match: (p) => starts(p, '/people', '/groups', '/settle') };
+const people: Section = { root: '/people', match: (p) => starts(p, '/people', '/groups', '/shared', '/settle') };
 const accounts: Section = { root: '/accounts', match: (p) => starts(p, '/accounts', '/networth') };
 const settings: Section = { root: '/settings', match: (p) => starts(p, '/settings') };
 

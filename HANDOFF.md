@@ -1,6 +1,6 @@
 # Money Follows: session handoff
 
-Last updated 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+Last updated 2026-12-13 (shared groups shipped). Earlier, 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
 
 ### Invite-only accounts (2026-12-12)
 - **Why:** the user and a few friends each want their own private ledger, but the project is on Supabase's free tier, so accounts come only from invites the admin makes.
@@ -10,7 +10,51 @@ Last updated 2026-12-12: this copy is deployed for a second user on their own Su
 - **App:** `Welcome.tsx` is the login page (Sign in by default; "Set up Money Follows" on first run; Create account with an invite, read from `?invite=` and removed from the address, or pasted). Settings → Invite people (`/settings/invites`, admin only) makes, shares, lists and revokes invites. `useAuth().role` carries the role. Shared code: `_shared/core/invites.ts` (tests in `tests/core-invites.test.ts`).
 - **QA mock:** `firstRun` and `join: 'ok'|'exists'|'invalid'` replace `owner`; the fake user is the admin.
 - **Spacing fix:** horizontal snap strips (Home and Accounts account cards, Insights story cards, account and recurring type pickers) snapped their first card flush to the screen edge; they now have `scroll-px-4`.
-- **Next (decided with the user):** shared groups. Members are picked from signed-up accounts in a dropdown, and every member sees the group, adds expenses and settles up from their own account. Not built yet; it needs shared tables with membership-based RLS.
+- **Next (decided with the user):** shared groups. Members are picked from signed-up accounts in a dropdown, and every member sees the group, adds expenses and settles up from their own account.
+
+### Shared groups: shipped (2026-12-13)
+- **Design.** The shared rows on the server are the truth. Each member's own app writes only its own ledger, so nobody writes another person's ledger.
+- **Database: `20261213000000_shared_groups.sql` (applied 2026-12-13; signed-out calls and table reads are refused).**
+  - Tables: `shared_groups`, `shared_members`, `shared_expenses`, `shared_splits`, `shared_settlements`.
+  - Members may only select, via RLS through `mf_is_shared_member`. That's for Realtime, which sends change events to members only. Column grants keep `payer_account_id`, `from_account_id` and `to_account_id` out of table reads and Realtime events.
+  - Reads: `mf_shared_snapshot()` returns my groups, members, expenses with splits, settle-ups, and `people`: every account's name and email, for the picker. Each account id goes only to its owner.
+  - Writes go through `mf_shared_create_group / update_group / add_members / remove_member` (only at zero balance), `save_expense` (creator only; splits must add up), `delete_expense(p_restore)`, `save_settlement` and `delete_settlement(p_restore)`, both creator only.
+  - Checked in PGlite (real Postgres in WebAssembly) with `auth` stubs: 27 checks of the permissions and rules passed.
+- **Core:** `_shared/core/shared.ts`, with tests in `tests/core-shared.test.ts`:
+  - `sharedNets`, `sharedStanding`, `sharedTotals`, `equalSplit` and `sharedExpenseProblem`.
+  - `managedId`: deterministic ids, so all of a member's devices write the same row.
+  - `desiredRows` and `reconcileShared`.
+- **A member's ledger copy** is a transaction with `meta.shared = { group, ref, kind, side }`:
+  - You paid: the full amount from your account, with `my_share` = your split.
+  - Someone else paid: your split, from no account.
+  - Settle-up: an `adjustment` (±) on your account.
+  - The category and account are yours. Your own expenses use what you picked in the sheet. Other people's expenses take the category whose name matches theirs; with no match, or when you paid but they didn't know from which account, the row goes to the review inbox.
+- **App (`src/features/shared/`).**
+  - `data.ts`:
+    - Zustand store; started and cleared from `auth.ts`.
+    - Snapshot via RPC, cached in IndexedDB for display only.
+    - Realtime on the 4 tables, plus a refresh on focus and when back online. Each refresh also runs `pull()`.
+    - Reconciles into the ledger only once the ledger has synced and the snapshot was fetched this session.
+    - RPC wrappers return `{ ok, message }`. If the RPCs are missing (`PGRST202`), the status is `unavailable` and "New group" falls back to a private group.
+  - Screens and sheets:
+    - `SharedGroupScreen` (`/shared/:id`): hero, settle plan with Mark paid, everyone's balance, activity.
+    - `SharedGroupSheet`: members from a dropdown, remove at zero balance, leave.
+    - `SharedExpenseSheet`: equal or exact split; a read-only view for others' expenses.
+    - `SharedSettleSheet`.
+    - `parts.tsx`.
+  - Integration:
+    - People, Groups and the Home owed card include shared groups and their totals.
+    - Managed rows can't be edited, duplicated or deleted (single or bulk) in Activity; the message is "change it in the group".
+    - `TransactionScreen` shows "Open group" plus your own category and account pickers.
+    - `sourceLabel` names the group; Recently deleted skips managed rows.
+- **QA:** the fixture has `shared` (Flat 4B with Rahul Verma and Dev Shah, 4 expenses and 1 settle-up; `SHARED_PEOPLE`), the mock serves every `mf_shared_*` function with the database's rules, and `open({ sharedDown: true })` simulates the server before the migration. Visual QA on iPhone light and Mac dark covered: add an expense, the exact-split error, settle up, edit the group, a managed row, and the fallback.
+- **Checks (2026-12-13):** typecheck passes; 904 tests in 54 files pass; `deno check` passes; build passes.
+- **Shipped:** the migration was applied with `db push` after a dry run, then committed and pushed to `main`.
+- **Limits and trade-offs:**
+  - Amounts are INR with fx 1, so a member whose base currency isn't INR would get wrong base amounts.
+  - Every signed-in account sees every other account's name and email (for the picker).
+  - Any member can add an expense or a payment that involves others, and only its creator can change or delete it. Friends are trusted, as in Splitwise, but Splitwise lets anyone edit.
+  - There's no way to delete a whole group; members leave once settled.
 
 ### Second deployment (2026-12-12)
 - Repointed `src/config.ts`, the CSP in `vercel.json`, the cron URL in `20261104000200_tick.sql` and `APP_URL` in `supabase/functions/_shared/config.ts` at the new project and address.
@@ -149,7 +193,7 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 | GitHub repo | **`AyanRudra/MoneyFollows`** (public), branch `main`. Public is fine: no secrets are tracked (only fake `mfc_`/`mfs_` keys in tests); the publishable key and project ref are meant to be public. |
 | Auth settings | Public sign-up **off** (`enable_signup = false`, pushed 2026-12-12 with `supabase config push` from a scratch config; no `config.toml` is kept in the repo). The owner is created through the admin API in `api/account.ts`, which ignores that setting. |
 | Edge Function | `api` deployed 2026-12-12 (`--no-verify-jwt --use-api`). Smoke-tested: `/account` says no owner, auth enforced on `mcp`, `capture`, `tick`. |
-| Migrations | All six applied 2026-12-12 with `npx supabase db push --remote=diorfinruchikdsbwkhs --skip-vault --yes` (no DB password needed; uses the CLI login). |
+| Migrations | All six applied 2026-12-12; `20261213000000_shared_groups.sql` applied 2026-12-13, with `npx supabase db push --remote=diorfinruchikdsbwkhs --skip-vault --yes` (no DB password needed; uses the CLI login). |
 | Connector / shortcut keys | `mfc_…` / `mfs_…`; only SHA-256 hashes in `access_tokens`. None created yet. |
 | Owner account | Created by the second user themselves, with their own email, on first launch. Never by an agent. |
 
@@ -173,7 +217,7 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 1. Phase 0, design hold point, waves 1 to 4: done. Lead audit of waves 2 to 4: done (2026-11-08, `e602eab`).
 2. Second deployment (2026-12-12): Supabase project, all migrations, `api` function and Vercel production done; live at `https://money-follows-omega.vercel.app`.
 3. **Second user: create the admin account right away** on the live site, with their own email. Until it exists, the first-run setup is open to anyone who finds the site. Then invite friends from Settings → Invite people.
-3a. Build shared groups (see "Invite-only accounts" → Next).
+3a. Shared groups: shipped 2026-12-13 (see "Shared groups"). Next, try it with two real accounts: create a group, add an expense from each side, settle up.
 4. GitHub and Vercel: done (2026-12-12). Repo pushed and connected; pushes to `main` deploy production.
 5. Check on the real iPhone: install to Home Screen, push permission, Shortcuts capture with a fresh key, SMS automation, UPI app links (GPay, PhonePe, Paytm).
 6. Work through "Known follow-ups".
