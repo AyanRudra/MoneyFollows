@@ -306,6 +306,10 @@ Two separate floating pieces, as in the iOS 26 tab-bar-accessory pattern: the ca
 
 `toast(message, { action, tone, icon, duration })` (`src/ui/Toast.tsx`): a dark pill with a drawn check; `tone: 'error'` warns, `'info'` has no icon; at most 3 stack. With an `action` ({ label: 'Undo', run }) it stays 5s, otherwise 3s. While a sheet is open toasts render inside it, at the top. Every delete and every completion toast offers **Undo**; Undo is `restore(table, id)` with the timestamp-matched children.
 
+### Brand mark (`src/app/Brand.tsx`, `scripts/icons.mjs`)
+
+A chrome-gold dollar sign on a rich black tile (2026-12-13). The sign is DM Serif Display's outline (SIL Open Font License 1.1) drawn as a path, 64% of the tile's height. Its gold reads as chrome from a sharp dark horizon band across the middle, a bevel (a light copy 5 units up and a dark one 6 down peeking out at the edges), a fine diagonal sheen and a soft shadow, over a faint warm glow; the tile is lit warm from the top. Rounded tiles (22.5% radius) carry a fine gold rim so the black still has an edge on the dark canvas; the iOS touch icon and the maskable icon are full-bleed squares. `npm run icons` renders every icon plus `mark.png` (256px), which `BrandMark` shows, so the in-app mark is the same picture as the home-screen icon. Never recolour it with the tint.
+
 ### Other kit pieces
 
 `Screen` (large collapsing title, inline title on detail screens, `back` / `backTo`, `toolbar`; the nav goes `material` once scrolled), `Section` / `Row` / `FieldRow` (inset grouped lists), `Switch`, `Segmented` (thumb is a `Lens`), `Stepper`, `CommitInput`, `TextField`, `SwipeRow` (76px threshold, `motion` drag), `Button` (`primary` tint pill, `tinted` outline, `gray`, `plain`, `destructive`; sizes `lg` 52px, `md` 44px, `sm` 32px with an enlarged hit area), `IconButton`, `Collapse`, `Swap`, `Burst`, `DrawCheck`, `AnimatedNumber`. All of them use `haptic(kind)` from `src/lib/haptics.ts` (which honours the haptics preference); `src/lib/device.ts` keeps only the raw tick it wraps.

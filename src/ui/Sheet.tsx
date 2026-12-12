@@ -509,7 +509,7 @@ export function SheetButton({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className="pressable relative mx-1 h-9 rounded-full bg-tint-fill px-4 text-subhead font-medium text-on-tint before:absolute before:inset-x-0 before:-inset-y-1 hover:opacity-90 disabled:opacity-30"
+        className="pressable relative mx-1 h-9 rounded-full bg-tint-fill px-4 text-subhead font-medium whitespace-nowrap text-on-tint before:absolute before:inset-x-0 before:-inset-y-1 hover:opacity-90 disabled:opacity-30"
       >
         {children}
       </button>
@@ -519,7 +519,7 @@ export function SheetButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`h-11 rounded-full px-3 text-body hover:opacity-70 active:opacity-55 disabled:opacity-35 ${strong ? 'font-semibold' : ''} ${tone === 'bad' ? 'text-bad' : 'text-ink-2'}`}
+      className={`h-11 rounded-full px-3 text-body whitespace-nowrap hover:opacity-70 active:opacity-55 disabled:opacity-35 ${strong ? 'font-semibold' : ''} ${tone === 'bad' ? 'text-bad' : 'text-ink-2'}`}
     >
       {children}
     </button>

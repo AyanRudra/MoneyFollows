@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { CaretRight, HandCoins, Plus } from '@phosphor-icons/react';
+import { CaretRight, HandCoins, Plus, UsersThree } from '@phosphor-icons/react';
 import { owedTotals } from '@core/people.ts';
 import { spokenAmountText } from '@/features/settings/privacy';
 import type { Person } from '@core/types.ts';
@@ -79,12 +79,18 @@ export function PeopleScreen() {
           <EmptyCard
             title="No one yet"
             action={
-              <Button onClick={() => setAdding(true)} icon={<Plus size={18} weight="bold" aria-hidden />}>
-                Add a person
-              </Button>
+              <div className="flex flex-col items-center gap-2">
+                <Button onClick={() => setAdding(true)} icon={<Plus size={18} weight="bold" aria-hidden />}>
+                  Add a person
+                </Button>
+                {/* A fresh account has no group yet, so the Groups section isn't on screen: start one here. */}
+                <Button variant="tinted" onClick={() => (sharedReady ? setNewShared(true) : setNewGroup(true))} icon={<UsersThree size={18} weight="bold" aria-hidden />}>
+                  New group or trip
+                </Button>
+              </div>
             }
           >
-            Add the friends you split with. They do not need the app: you can send them a link to see what they owe.
+            Add the friends you split with, or start a group with people who have Money Follows accounts.
           </EmptyCard>
         ) : (
           <>

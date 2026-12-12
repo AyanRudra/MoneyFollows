@@ -1,6 +1,10 @@
 # Money Follows: session handoff
 
-Last updated 2026-12-13 (living field and warm colour scheme shipped; shared groups shipped). Earlier, 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+Last updated 2026-12-13 (new gold logo, groups on an empty People tab, living field and warm colour scheme; shared groups shipped). Earlier, 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+
+### Logo and groups entry point (2026-12-13)
+- **Logo (the user's call):** a chrome-gold dollar sign on a rich black tile; spec in DESIGN.md, "Brand mark". `scripts/icons.mjs` draws it and `npm run icons` renders all icons plus `public/icons/mark.png`, which `BrandMark` now shows (it was an inline SVG of coins). iOS caches home-screen icons: remove and re-add the app to see the new one.
+- **Groups on an empty account:** People hid "Groups and trips" (and its New group button) until you had a person or a group, so a fresh account could not start a group. The empty card now offers "New group or trip" next to "Add a person". Also: sheet header buttons never wrap (`SheetButton` is `whitespace-nowrap`), and the shared-group sheet's button reads "Create".
 
 ### Living field and warm colour scheme: shipped (2026-12-13)
 - **Asked for:** "make the UI interactive, live and dynamic; the background should be doing something … without overdoing animations." Claude Duet has no public visual design, so the look comes from the app's own idea, money moving.

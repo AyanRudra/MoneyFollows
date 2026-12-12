@@ -143,7 +143,7 @@ export function SharedGroupSheet({
         leading={<SheetButton onClick={onClose}>Cancel</SheetButton>}
         trailing={
           <SheetButton strong disabled={busy} onClick={save}>
-            {busy ? 'Saving' : editing ? 'Save' : 'Make group'}
+            {busy ? 'Saving' : editing ? 'Save' : 'Create'}
           </SheetButton>
         }
       >
