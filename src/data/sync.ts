@@ -11,6 +11,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { Profile } from '@core/types.ts';
 import { supabase } from './supabase';
 import { TABLES, applyOutbox, emptyRows, markSending, onOutbox, pendingFor, useDB, type Op, type Rows, type TableName } from './store';
+import { pulse } from '@/lib/pulse';
 
 const SNAPSHOT_VERSION = 1;
 const prefix = (userId: string) => `mf:v${SNAPSHOT_VERSION}:${userId}`;
@@ -365,7 +366,10 @@ async function applyRemote(table: TableName, row: Record<string, unknown>) {
   }
   const u = value.updated_at as string | undefined;
   if (u && (!cursors[table] || u > cursors[table]!)) cursors = { ...cursors, [table]: u };
+  const arrived = (table === 'transactions' || table === 'settlements') && !useDB.getState().rows[table]?.[id] && !value.deleted_at;
   useDB.setState((s) => ({ rows: { ...s.rows, [table]: { ...s.rows[table], [id]: value } } }));
+  // Money that arrives from another device (or Claude, or a shortcut) shows up with a glow.
+  if (arrived) pulse({ kind: 'arrive' });
   scheduleSave();
 }
 

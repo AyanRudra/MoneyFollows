@@ -1,6 +1,16 @@
 # Money Follows: session handoff
 
-Last updated 2026-12-13 (shared groups shipped). Earlier, 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+Last updated 2026-12-13 (living field and warm colour scheme shipped; shared groups shipped). Earlier, 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+
+### Living field and warm colour scheme: shipped (2026-12-13)
+- **Asked for:** "make the UI interactive, live and dynamic; the background should be doing something … without overdoing animations." Claude Duet has no public visual design, so the look comes from the app's own idea, money moving.
+- **Colour scheme (the user's call):** white-beige in light mode, warm near-black in dark. The canvas family moved warm at the same luminance, so every contrast pairing holds: `bg` `#f6f2eb`/`#0d0b09`, cards `#ffffff`/`#1e1c19`, plus `surface-2`, `elevated`, lines, hairline, thumb, the mono tint's soft fill, the glass fills, the sidebar glass, the tab ring, `theme.ts` status bar, `index.html` theme-color and the PWA manifest. The field uses six warm `--field-*` tones (plain `:root`: Tailwind drops unused `@theme` variables, which first made every tone fall back to grey). Colour in the field now only appears for a moment: the landing ring (category colour) and the arrival glow (tint).
+- **What it is** (full spec in DESIGN.md, "The living field"): a slow light behind every screen. Each `Screen` draws its own small canvas (`src/ui/fx/Field.tsx`); one engine (`fieldEngine.ts`) paints them all. Warm tones per section (they ease over about a second on a tab switch), a little parallax on scroll, a pointer light on the Mac, a ring from the landing point when a record flight lands, and a glow from the top when money arrives from another device, Claude, a shortcut or a shared group (`pulse()` in `src/lib/pulse.ts`, called from `flyTo.ts`, `sync.ts` `applyRemote` and `shared/data.ts` `refreshSoon`). The first screen of a launch rises in once (`m-wake`).
+- **Contrast:** `guard()` holds every field colour at relative luminance ≥ 0.865 (light) or ≤ 0.021 (dark), so text drawn straight on it (ink-2, ink-3, tint links, green, warn) stays AA with every tint. `tests/field-guard.test.ts` covers single colours and blends; the harness pixel audit of text on the field passed on iPhone (light and dark) and Mac (blue and indigo tints): worst 4.63:1.
+- **Off switches:** Settings → Appearance → Moving background (per-device pref `movingBackground`), Reduce Motion (one still frame, checked: no draws), Increase Contrast, Reduce Transparency, forced colours (field hidden; checked).
+- **Also:** `Atmosphere` (Welcome, Setup) is now the field in its `welcome` colours; the unused `orb-drift` keyframes are gone. The `ambient` CSS utility stays for the public share page.
+- **Checks:** typecheck, 929 tests, `deno check`, build: all pass. QA script: `/private/tmp/claude-501/s/933169336661/scratchpad/qa-field.mjs` (scratch, not in the repo).
+- **Shipped:** the user asked for the warm scheme, then to push and deploy (2026-12-13).
 
 ### Invite-only accounts (2026-12-12)
 - **Why:** the user and a few friends each want their own private ledger, but the project is on Supabase's free tier, so accounts come only from invites the admin makes.
@@ -218,6 +228,7 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 2. Second deployment (2026-12-12): Supabase project, all migrations, `api` function and Vercel production done; live at `https://money-follows-omega.vercel.app`.
 3. **Second user: create the admin account right away** on the live site, with their own email. Until it exists, the first-run setup is open to anyone who finds the site. Then invite friends from Settings → Invite people.
 3a. Shared groups: shipped 2026-12-13 (see "Shared groups"). Next, try it with two real accounts: create a group, add an expense from each side, settle up.
+3b. Living field and warm colour scheme: shipped 2026-12-13 (see "Living field"). Check it on the real iPhone (motion, battery, the warm status bar).
 4. GitHub and Vercel: done (2026-12-12). Repo pushed and connected; pushes to `main` deploy production.
 5. Check on the real iPhone: install to Home Screen, push permission, Shortcuts capture with a fresh key, SMS automation, UPI app links (GPay, PhonePe, Paytm).
 6. Work through "Known follow-ups".

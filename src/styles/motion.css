@@ -312,4 +312,40 @@
     stroke-dasharray: 1 2;
     animation: m-draw 900ms var(--ease-out) backwards;
   }
+
+  /* ── Launch: the first screen's title and content rise in, in order, once (Screen's useWake) ── */
+  .m-wake > *,
+  .m-wake-title {
+    animation: m-wake 720ms var(--ease-out-expo) backwards;
+  }
+  .m-wake-title { animation-delay: 30ms; }
+  .m-wake > :nth-child(1) { animation-delay: 80ms; }
+  .m-wake > :nth-child(2) { animation-delay: 140ms; }
+  .m-wake > :nth-child(3) { animation-delay: 200ms; }
+  .m-wake > :nth-child(4) { animation-delay: 260ms; }
+  .m-wake > :nth-child(5) { animation-delay: 320ms; }
+  .m-wake > :nth-child(6) { animation-delay: 380ms; }
+  .m-wake > :nth-child(n + 7) { animation-delay: 430ms; }
+  @keyframes m-wake {
+    from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.985); }
+  }
+}
+
+/* ─── The living field (src/ui/fx/fieldEngine.ts): a small canvas behind each screen ─── */
+.field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+/* The app opening: the light comes up under the first screen. */
+.field[data-wake] { animation: field-in 1100ms var(--ease-out) backwards; }
+@keyframes field-in {
+  from { opacity: 0; }
+}
+/* Increase Contrast, Reduce Transparency and forced colours: a plain canvas. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .field { display: none; }
 }

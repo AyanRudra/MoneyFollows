@@ -31,6 +31,7 @@ import type { ColorName, GroupKind, Minor, Transaction } from '@core/types.ts';
 import { supabase } from '@/data/supabase';
 import { patch, putAll, remove, restore, useDB } from '@/data/store';
 import { pull } from '@/data/sync';
+import { pulse } from '@/lib/pulse';
 
 // ─── state ──────────────────────────────────────────────────────────────────
 
@@ -235,8 +236,23 @@ function refreshSoon(ms = 250) {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
-    refreshShared().catch(() => {});
+    const seen = sharedRowIds();
+    refreshShared()
+      .then(() => {
+        // Someone else's expense or payment just came in: the living field glows.
+        const snap = useShared.getState().snapshot;
+        if (!snap || !seen) return;
+        const fresh = [...snap.expenses, ...snap.settlements].some((r) => !seen.has(r.id) && r.created_by !== snap.me);
+        if (fresh) pulse({ kind: 'arrive' });
+      })
+      .catch(() => {});
   }, ms);
+}
+
+/** Ids of the expenses and payments on screen now (null before the first snapshot). */
+function sharedRowIds(): Set<string> | null {
+  const snap = useShared.getState().snapshot;
+  return snap ? new Set([...snap.expenses, ...snap.settlements].map((r) => r.id)) : null;
 }
 
 const LIVE_TABLES = ['shared_groups', 'shared_members', 'shared_expenses', 'shared_settlements'] as const;

@@ -1,6 +1,7 @@
-// Per-device preferences: the brand tint, hidden amounts and haptics. They live in localStorage
-// (not the synced profile) because they describe this screen: amounts can be hidden on the Mac at
-// a café and still show on the iPhone. index.html applies the tint before first paint.
+// Per-device preferences: the brand tint, hidden amounts, haptics and the moving background. They
+// live in localStorage (not the synced profile) because they describe this screen: amounts can be
+// hidden on the Mac at a café and still show on the iPhone. index.html applies the tint before
+// first paint.
 
 import { create } from 'zustand';
 
@@ -14,10 +15,12 @@ export interface Prefs {
   /** Show ₹•••• in place of every amount. */
   hideAmounts: boolean;
   haptics: boolean;
+  /** The living field drifts and answers money moving; off, it holds still. */
+  movingBackground: boolean;
 }
 
 const KEY = 'mf:prefs';
-const DEFAULTS: Prefs = { tint: 'mint', hideAmounts: false, haptics: true };
+const DEFAULTS: Prefs = { tint: 'mint', hideAmounts: false, haptics: true, movingBackground: true };
 
 function load(): Prefs {
   try {
@@ -26,6 +29,7 @@ function load(): Prefs {
       tint: TINTS.includes(raw.tint as Tint) ? (raw.tint as Tint) : DEFAULTS.tint,
       hideAmounts: raw.hideAmounts === true,
       haptics: raw.haptics !== false,
+      movingBackground: raw.movingBackground !== false,
     };
   } catch {
     return DEFAULTS;

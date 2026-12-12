@@ -4,7 +4,7 @@
 export type ThemePref = 'system' | 'light' | 'dark';
 
 const KEY = 'mf:theme';
-const BG = { light: '#f2f2f7', dark: '#000000' };
+const BG = { light: '#f6f2eb', dark: '#0d0b09' };
 
 export function getTheme(): ThemePref {
   try {

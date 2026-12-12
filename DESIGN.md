@@ -2,7 +2,7 @@
 
 The look since 2026-11-03: **iOS 26 liquid glass on the floating chrome, solid cards for content, SF Rounded numbers, colour carried by category.** It is a native-feeling PWA: large titles, sheets, swipe rows, safe areas, Dynamic Type.
 
-Source files: tokens and utilities in `src/styles/index.css`; glass in `src/styles/glass.css`; motion in `src/styles/motion.css`. Pieces: `src/ui/` (`Amount`, `CategoryIcon`, `Card`, `Progress`, `icons`, the copied Chalk kit `Sheet`, `Screen`, `List`, `Controls`, `Toast`, `SwipeRow`, `Lens`, `Motion`, `Button`) and `src/ui/fx/` (`flyTo`, `Bloom`, `LiquidFill`, `RollingAmount`). Libraries: `src/lib/{haptics,prefs,device,theme,nav,platform}.ts`.
+Source files: tokens and utilities in `src/styles/index.css`; glass in `src/styles/glass.css`; motion in `src/styles/motion.css`. Pieces: `src/ui/` (`Amount`, `CategoryIcon`, `Card`, `Progress`, `icons`, the copied Chalk kit `Sheet`, `Screen`, `List`, `Controls`, `Toast`, `SwipeRow`, `Lens`, `Motion`, `Button`) and `src/ui/fx/` (`flyTo`, `Bloom`, `LiquidFill`, `RollingAmount`, `Field` with its `fieldEngine`). Libraries: `src/lib/{haptics,prefs,device,theme,nav,platform,pulse}.ts`.
 
 The brand tint is **mint**, chosen by the owner at the design hold point (2026-11-04); `indigo`, `blue` and `ink` stay as options in Settings. Code against `--tint*` tokens, never a hue.
 
@@ -16,7 +16,7 @@ The brand tint is **mint**, chosen by the owner at the design hold point (2026-1
    - Status (on track / close / over): always icon + word, never colour alone.
    - One brand **tint** for interactive states and the primary action.
 4. **Native, not ported.** Large titles, sheets with detents, swipe back, swipe rows, context menus, concentric radii (card 22, inner 14, sheet 34), safe areas, Dynamic Type.
-5. **Motion confirms.** `transform` and `opacity` only, from CSS or the Web Animations API, under 700ms for direct feedback. Celebrations are reserved for real milestones (a goal reached). Nothing loops for attention.
+5. **Motion confirms.** `transform` and `opacity` only, from CSS or the Web Animations API, under 700ms for direct feedback. Celebrations are reserved for real milestones (a goal reached). Nothing loops for attention: the living field behind each screen drifts on loops of half a minute or more, never carries meaning on its own, and only quickens when money actually moves.
 6. **Calm by default.** One primary action per view. Progressive disclosure ("More"). No ad-like badges, mascots, streak flames or upsell cards.
 
 ## Tokens
@@ -27,18 +27,18 @@ All colours resolve per scheme with `light-dark()`; `color-scheme` follows the s
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `bg` | `#f2f2f7` | `#000000` | Canvas (grouped background) |
-| `surface` | `#ffffff` | `#1c1c1e` | Cards |
-| `surface-2` | `#ececf1` | `#2c2c2e` | Chips, tracks, input fills, skeletons |
-| `elevated` | `#f2f2f7` | `#1c1c1e` | Sheet background |
+| `bg` | `#f6f2eb` | `#0d0b09` | Canvas (grouped background): white-beige, warm near-black |
+| `surface` | `#ffffff` | `#1e1c19` | Cards: white on beige, warm charcoal |
+| `surface-2` | `#f0ece4` | `#2d2a26` | Chips, tracks, input fills, skeletons |
+| `elevated` | `#f6f2eb` | `#1e1c19` | Sheet background |
 | `ink` | `#0b0b0f` | `#ffffff` | Primary text |
 | `ink-2` | `#55555b` | `#aeaeb2` | Secondary text (6.6:1 on canvas light, 7.7:1 on card dark) |
 | `ink-3` | `#6c6c71` | `#8e8e93` | Tertiary text and placeholders (4.7:1 minimum) |
-| `line` | `#e3e3e8` | `#2f2f33` | Dividers |
-| `line-strong` | `#c9c9cf` | `#48484c` | Outline strokes, Increase Contrast borders |
-| `hairline` | `rgb(60 60 67 / 0.2)` | `rgb(84 84 88 / 0.55)` | Row separators, nav bottom edge (`hairline-b`) |
+| `line` | `#e8e2d8` | `#312d28` | Dividers |
+| `line-strong` | `#cdc6ba` | `#4b4640` | Outline strokes, Increase Contrast borders |
+| `hairline` | `rgb(64 58 50 / 0.2)` | `rgb(88 82 74 / 0.55)` | Row separators, nav bottom edge (`hairline-b`) |
 | `press` | `rgb(0 0 0 / 0.05)` | `rgb(255 255 255 / 0.07)` | Pressed/hover fill |
-| `thumb` | `#ffffff` | `#636366` | Switch and segmented thumbs |
+| `thumb` | `#ffffff` | `#66615a` | Switch and segmented thumbs |
 | `edge` | `rgb(0 0 0 / 0.06)` | `rgb(255 255 255 / 0.07)` | 0.5px card edge |
 
 ### Direction and status
@@ -63,13 +63,15 @@ All colours resolve per scheme with `light-dark()`; `color-scheme` follows the s
 | `indigo` | `#4f4bd0` / `#8d8aff` | `#5856d6` / `#5e5ce6` | `#ebeafc` / `#232147` | `#ffffff` |
 | `blue` | `#0062d1` / `#4da3ff` | `#0a6be0` / `#0a6be0` | `#e3effd` / `#0b2746` | `#ffffff` |
 | `mint` (default) | `#0b7570` / `#4fd8cc` | `#0b7a75` / `#0b7a75` | `#dff3f1` / `#0b302d` | `#ffffff` |
-| `ink` | `#0b0b0f` / `#ffffff` | `#0b0b0f` / `#ffffff` | `#ececf1` / `#2c2c2e` | `#ffffff` / `#0b0b0f` |
+| `ink` | `#0b0b0f` / `#ffffff` | `#0b0b0f` / `#ffffff` | `#efebe4` / `#2d2a26` | `#ffffff` / `#0b0b0f` |
 
 Never write `text-white` on `bg-tint-fill`; use `text-on-tint`. White on every `tint-fill` is at least 5:1 in both schemes (indigo 5.65 / 5.06, blue 5.0, mint 5.2); keep it that way when adding a tint.
 
 ### Atmosphere
 
-`orb-mint` `#bdeee6`/`#0d3b36`, `orb-peach` `#ffd9bd`/`#3f2410`, `orb-lavender` `#d9d6ff`/`#23214d`, `orb-sky` `#c9e6ff`/`#0e2c47`, `orb-rose` `#ffd3dc`/`#401520` (light/dark). Only through the `ambient` utility (a static radial glow behind the top of a screen, `--amb-a` / `--amb-b` override it; defaults to the tint and mint). Never as text, control or card fills.
+The living field's warm tones live in plain `:root` (not `@theme`: no utility uses them, and Tailwind drops unused theme variables): `--field-ivory` `#fdfaf3`/`#1b1713`, `--field-linen` `#f5ede2`/`#221d17`, `--field-sand` `#efe2cd`/`#2b2219`, `--field-honey` `#f4e7c8`/`#2c2414`, `--field-blush` `#f6e6de`/`#2a1d19`, `--field-stone` `#ebe6dc`/`#1f1c18` (light/dark), always through the field's contrast guard. Never text, control or card fills.
+
+`orb-mint` `#bdeee6`/`#0d3b36`, `orb-peach` `#ffd9bd`/`#3f2410`, `orb-lavender` `#d9d6ff`/`#23214d`, `orb-sky` `#c9e6ff`/`#0e2c47`, `orb-rose` `#ffd3dc`/`#401520` (light/dark). Only through the `ambient` utility (a static radial glow behind the top of the public share page, `SharedBalance`, which has no field; `--amb-a` / `--amb-b` override it; defaults to the tint and mint). Never as text, control or card fills.
 
 ### Category palette (`data-c`)
 
@@ -172,7 +174,7 @@ Springs are only correct at their paired duration; changing the duration changes
 
 Safari draws no SVG refraction (`backdrop-filter: url()` is Chromium-only), so the effect is built from:
 
-1. A translucent neutral fill (`--glass-fill`: `rgb(250 250 252 / 0.62)` light, `rgb(30 30 32 / 0.6)` dark; `--glass-fill-dense` at 0.8 / 0.78 over busy content).
+1. A translucent warm-neutral fill (`--glass-fill`: `rgb(252 250 246 / 0.62)` light, `rgb(32 30 27 / 0.6)` dark; `--glass-fill-dense` at 0.8 / 0.78 over busy content).
 2. `-webkit-backdrop-filter` and `backdrop-filter`: `blur(Npx) saturate(1.8)`, values **written out in full**: custom properties inside `-webkit-backdrop-filter` are unreliable in WebKit.
 3. A 1px gradient **rim** cut out with a mask (`glass-rim::before`), brightest top-left, a faint glint bottom-right.
 4. A soft specular **sheen** near the top (`glass-rim::after`, a radial gradient).
@@ -264,7 +266,19 @@ A glyph on a plate of the category's colour, iOS Settings style. Sizes `xs` 22, 
 
 ### `LiquidFill` (`src/ui/fx/LiquidFill.tsx`)
 
-A goal's jar: `--c-soft` background, `--c` liquid, two waves (3.2s forward at full opacity; 4.6s reverse at 45%) sliding inside the clip, `shape="circle" | "jar"`. The level is a transform (`m-liquid-level`, 1200ms expo); waves are `m-liquid-wave` strips three jars wide. These are the only looping animations in the app, and they stand still under Reduce Motion. Pass `label` for an accessible name; otherwise it is `aria-hidden`.
+A goal's jar: `--c-soft` background, `--c` liquid, two waves (3.2s forward at full opacity; 4.6s reverse at 45%) sliding inside the clip, `shape="circle" | "jar"`. The level is a transform (`m-liquid-level`, 1200ms expo); waves are `m-liquid-wave` strips three jars wide. Apart from the living field's slow drift, these are the only looping animations in the app, and they stand still under Reduce Motion. Pass `label` for an accessible name; otherwise it is `aria-hidden`.
+
+### The living field (`src/ui/fx/Field.tsx`, `fieldEngine.ts`)
+
+The light behind every screen, so the app never sits on a dead flat page. `Screen` draws one `<Field>` first inside its `relative isolate` root: full strength where the screen passes `ambient` (tab roots, Net worth, Recap, Year in review), 0.6 everywhere else. Each screen owns its canvas (`position: fixed`, `z-index: -1`, aria-hidden), so a pushed screen slides in carrying its light and swipe-back shows the one underneath. `Atmosphere` is the same field with the `welcome` colours for first-run screens.
+
+- **What it is.** Five soft clouds of warm tones: white-beige in light mode (ivory highlights over cream, sand and honey), a warm espresso glow on near-black in dark. Each section picks four of the six `--field-*` tones (Plan a touch more honey, Insights and People a touch of blush, Activity, Accounts and Settings a touch of stone), so switching section warms or cools the light slightly, easing over about a second (`useFieldScene` in `Shell`). The clouds drift on loops of 29 to 59 seconds that never line up and breathe about 9%. Colour stays with the content: the field itself is never a hue.
+- **What moves it.** Scrolling raises it a little (parallax, at most 14% of the screen over 1.5 screens of scroll). On the Mac a soft light follows the pointer behind the cards (white in light mode, warm honey in dark) and the clouds lean 5% toward it. Money moving stirs it (see pulses below).
+- **Pulses** (`pulse()` in `src/lib/pulse.ts`). `land`: when the record flight lands, a ring spreads from the landing point in a soft version of the category's colour (green for income) over 1.9s, and the drift briefly speeds up. These moments, and the arrival glow in a soft tint, are the only colour the field ever shows. `arrive`: when a transaction or settlement arrives over Realtime from another device, Claude or a shortcut, or someone else's expense or payment lands in a shared group, a glow comes down from the top over 2.2s; arrivals within 1.5s are one glow. Nothing else pulses it.
+- **Cost.** One engine, one rAF loop for all canvases; each buffer is 160px on its long side and the browser stretches it. About 24 frames a second when idle, the display's rate only while something settles; screens underneath and hidden tabs are skipped (`checkVisibility`), and it stops when the app is hidden.
+- **Contrast.** Every colour goes through `guard()`: same hue, at most OKLCH chroma 0.06 (light) or 0.14 (dark), lightness moved just enough that light colours have relative luminance at least 0.865 and dark ones at most 0.021. With normal blending every pixel lies between the canvas and those colours, so any text drawn straight on the field (`ink-2`, `ink-3`, tint links, green income, warn) keeps 4.5:1 in either scheme with every tint. Light mode keeps 0.01 of margin because blending in gamma-encoded sRGB can dip a light blend by about 0.007. `tests/field-guard.test.ts` checks the six field tones, every category colour, each tint and random blends. Cards stay solid on top of it.
+- **Off switches.** Settings → Appearance → Moving background (`movingBackground` in prefs, per device) and Reduce Motion both give one still frame with no pulses. Increase Contrast, Reduce Transparency and forced colours hide the field (plain canvas).
+- **Launch.** The first field fades in over 1.1s (`field-in`), and the first screen's title and content rise in once, in order (`m-wake`). Later screens and tab switches don't replay it.
 
 ### `Bloom` (`src/ui/fx/Bloom.tsx`)
 
@@ -331,6 +345,8 @@ Everything animates `transform` and `opacity`, apart from two tiny, isolated exc
 | `m-liquid-level` / `m-liquid-wave` / `m-liquid-wave-2` | 1200ms expo / 3.2s linear loop / 4.6s reverse loop | `LiquidFill` |
 | `m-bloom`, `m-halo` | 820 to 980ms `--ease-out-expo`; 1100ms `--ease-out` | Goal-reached particles and glow |
 | `m-bar` | 640ms `--ease-out-expo`, `calc(var(--i) * 20ms)` stagger | Bars grow up from the baseline (`grow-up`) |
+| `m-wake`, `m-wake-title` | 720ms `--ease-out-expo`, title 30ms then children 80 to 430ms | The first screen of a launch: title and blocks rise 18px from 0.985 and fade in, once (`Screen`'s `useWake`) |
+| `field-in` | 1100ms `--ease-out` | The first living field fades in as the app opens (`.field[data-wake]`) |
 | `m-line` | 900ms `--ease-out` | A line chart draws (`pathLength=1`) |
 
 Also in `index.css`: `pressable` (scale 0.97), `rise`, `fade-in`, `grow-up`, `live-dot`, `skeleton` (1.4s shimmer; use for loading, not spinners). Screen transitions and the edge swipe come from `src/app/RouteStack.tsx` and `useEdgeSwipe.ts` (push 460ms `--ease-ios`, old screen drifts -30% under a dim; Mac 220ms settle; tabs switch instantly).
@@ -344,7 +360,7 @@ The brand's signature. After Save in Quick Add:
 1. **0ms** Save presses (`pressable`); `haptic('success')`. The store write happens now, not after the animation.
 2. **0 to 260ms** The sheet closes (`--ease-ios-in`). The Save button's rect was captured first and passed as `from`.
 3. **From close, 620ms** A pill on the category's soft plate with its ink text (AA for every colour) (`−₹240 · Food`, label from `useMoneyText()`) flies from Save along a quadratic arc to the destination: the Home hero total (`data-fly`) if Home is visible, else the Activity tab. It pops in (0.86 to 1.06), holds, then shrinks to about 0.38 and fades over the last 18%. `--ease-in-out`, `z-index: 80`, aria-hidden. Spending swings over the top (control point 90px above); **income rises steeper (140px) as a green `+₹5,000` pill** (`good-fill` background) into the balance.
-4. **On landing** The target gets `m-land` (460ms bump). The destination `<Amount roll>` digits roll (720ms spring). The new row opens with `m-collapse-in` and `m-wash` in the category colour. The category's `ProgressBar` ticks (600ms), and at 80% crossing it gets one `m-nudge` and moves to the warn state. A toast offers Undo.
+4. **On landing** The target gets `m-land` (460ms bump) and the living field answers with a ring in the category colour from the landing point (green for income), stirring the drift for a moment. The destination `<Amount roll>` digits roll (720ms spring). The new row opens with `m-collapse-in` and `m-wash` in the category colour. The category's `ProgressBar` ticks (600ms), and at 80% crossing it gets one `m-nudge` and moves to the warn state. A toast offers Undo.
 5. **Reduce Motion**: no pill (`flyTo` resolves at once); the toast, the row's wash and the changed number carry the feedback; numbers render static.
 
 ### Goal reached
@@ -359,6 +375,7 @@ Plays once per goal (`goals.celebrated_at` records it). The jar's `LiquidFill` r
 - The month header swipes (`m-period`) and its numbers roll.
 - The tab lens springs, squashes and stretches.
 - Quick Add digits: keypad keys press with `glass-press`; a key tap is `haptic('tick')`.
+- Money from elsewhere (another device, Claude, a shortcut, a shared group): the living field glows down from the top once; the rows and numbers update as usual.
 
 ## Charts (wave F)
 
@@ -378,8 +395,9 @@ Plays once per goal (`goals.celebrated_at` records it). The jar's `LiquidFill` r
 - VoiceOver: amounts via `<Amount>`; rows labelled "minus 240 rupees, Food, today"; the tab capsule uses `aria-current`; icon-only buttons have `aria-label`; decorative icons and plates are `aria-hidden`; sheets are labelled dialogs.
 - Charts: summary label plus **Show as table**.
 - Never colour alone: status is icon + word; direction has "+"; selected has a check or weight, not just a tint.
-- Reduce Motion: flights and blooms become a crossfade plus a toast; numbers static; no looping decoration.
-- Reduce Transparency and Increase Contrast: glass becomes solid with a hairline; forced-colors fall back to system colours.
+- Reduce Motion: flights and blooms become a crossfade plus a toast; numbers static; no looping decoration; the living field holds one still frame.
+- Reduce Transparency and Increase Contrast: glass becomes solid with a hairline and the living field is hidden; forced-colors fall back to system colours.
+- Text drawn straight on the living field relies on its contrast band (see the field). A new text colour on the canvas must pass 4.5:1 at luminance 0.855 (light) and 0.021 (dark); add it to `tests/field-guard.test.ts`.
 - Hide amounts masks everywhere, including toasts, chart labels, share text and document titles.
 - Targets at least 44pt; destructive actions apart from Save and confirmed or undoable.
 - Full keyboard support on Mac: visible focus ring, logical order, shortcuts, Esc and Return in sheets.

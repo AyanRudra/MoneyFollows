@@ -11,14 +11,14 @@
    Blur values are written out in full: custom properties inside -webkit-backdrop-filter are not
    reliable in WebKit. Nothing here animates filter, backdrop-filter, box-shadow or layout; presses
    scale the element and fade in a brighter layer.
-   Neutral glass, no colour cast (iOS greys). light-dark() follows color-scheme, so the manual
+   Warm neutral glass, matching the warm canvas (no visible colour cast). light-dark() follows color-scheme, so the manual
    [data-theme] override works. In @layer components so a Tailwind utility still wins. */
 
 @layer components {
   /* ── Shared glass tokens ─────────────────────────────────────────────── */
   :root {
-    --glass-fill: light-dark(rgb(250 250 252 / 0.62), rgb(30 30 32 / 0.6));
-    --glass-fill-dense: light-dark(rgb(250 250 252 / 0.8), rgb(36 36 38 / 0.78));
+    --glass-fill: light-dark(rgb(252 250 246 / 0.62), rgb(32 30 27 / 0.6));
+    --glass-fill-dense: light-dark(rgb(252 250 246 / 0.8), rgb(38 35 32 / 0.78));
     --rim-hi: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.42));
     --rim-mid: light-dark(rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.14));
     --rim-lo: light-dark(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04));
@@ -189,8 +189,8 @@
     --lens-drop: light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.5));
     --lens-lift: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.13));
     /* The ring that cuts a badge out of the icon; matches whatever is behind it. */
-    --ring: light-dark(rgb(246 246 248), rgb(40 40 42));
-    --ring-lit: light-dark(rgb(255 255 255), rgb(58 58 60));
+    --ring: light-dark(rgb(248 246 242), rgb(42 40 37));
+    --ring-lit: light-dark(rgb(255 255 255), rgb(60 57 53));
   }
 
   .tab-glass {
@@ -396,7 +396,7 @@
 
   /* ── Sidebar (Mac): glass column with a solid lens ──────────────────── */
   .side-glass {
-    background: light-dark(rgb(246 246 249 / 0.78), rgb(22 22 24 / 0.72));
+    background: light-dark(rgb(248 245 239 / 0.78), rgb(24 22 19 / 0.72));
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     backdrop-filter: blur(24px) saturate(1.8);
     box-shadow: inset -0.5px 0 0 var(--color-hairline);

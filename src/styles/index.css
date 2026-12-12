@@ -47,19 +47,20 @@
 
   --spacing: 4px;
 
-  /* Canvas, cards, ink. AA everywhere: ink-2 ≥ 6:1 and ink-3 ≥ 4.5:1 on both canvas and card. */
-  --color-bg: light-dark(#f2f2f7, #000000);
-  --color-surface: light-dark(#ffffff, #1c1c1e);
-  --color-surface-2: light-dark(#ececf1, #2c2c2e);
-  --color-elevated: light-dark(#f2f2f7, #1c1c1e);
+  /* Canvas, cards, ink. Warm: a white-beige canvas under white cards; in dark, a warm near-black
+     under warm charcoal. AA everywhere: ink-2 ≥ 6:1 and ink-3 ≥ 4.5:1 on both canvas and card. */
+  --color-bg: light-dark(#f6f2eb, #0d0b09);
+  --color-surface: light-dark(#ffffff, #1e1c19);
+  --color-surface-2: light-dark(#f0ece4, #2d2a26);
+  --color-elevated: light-dark(#f6f2eb, #1e1c19);
   --color-ink: light-dark(#0b0b0f, #ffffff);
   --color-ink-2: light-dark(#55555b, #aeaeb2);
   --color-ink-3: light-dark(#6c6c71, #8e8e93);
-  --color-line: light-dark(#e3e3e8, #2f2f33);
-  --color-line-strong: light-dark(#c9c9cf, #48484c);
-  --color-hairline: light-dark(rgb(60 60 67 / 0.2), rgb(84 84 88 / 0.55));
+  --color-line: light-dark(#e8e2d8, #312d28);
+  --color-line-strong: light-dark(#cdc6ba, #4b4640);
+  --color-hairline: light-dark(rgb(64 58 50 / 0.2), rgb(88 82 74 / 0.55));
   --color-press: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07));
-  --color-thumb: light-dark(#ffffff, #636366);
+  --color-thumb: light-dark(#ffffff, #66615a);
   --color-edge: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.07));
 
   /* Brand tint (interactive states, links, selected controls). Default mint; see [data-tint]. */
@@ -88,7 +89,8 @@
   --color-toast: light-dark(rgb(28 28 30 / 0.92), rgb(58 58 60 / 0.92));
   --color-on-toast: #ffffff;
 
-  /* Atmosphere (ambient canvas glow behind heroes and Welcome). Never text or control fills. */
+  /* Atmosphere: the static `ambient` glow (the public share page). Never text or control fills.
+     The living field's tones are `--field-*` in :root below (no utility uses them, so not here). */
   --color-orb-mint: light-dark(#bdeee6, #0d3b36);
   --color-orb-peach: light-dark(#ffd9bd, #3f2410);
   --color-orb-lavender: light-dark(#d9d6ff, #23214d);
@@ -129,6 +131,17 @@
   }
 }
 
+/* ─── The living field's warm tones (src/ui/fx/fieldEngine.ts reads them; its guard holds them in the
+   contrast band). White-beige in light, warm near-black in dark. Never text, control or card fills. */
+:root {
+  --field-ivory: light-dark(#fdfaf3, #1b1713);
+  --field-linen: light-dark(#f5ede2, #221d17);
+  --field-sand: light-dark(#efe2cd, #2b2219);
+  --field-honey: light-dark(#f4e7c8, #2c2414);
+  --field-blush: light-dark(#f6e6de, #2a1d19);
+  --field-stone: light-dark(#ebe6dc, #1f1c18);
+}
+
 /* ─── Brand tint ───────────────────────────────────────────────────────────
    Picked at the design hold point; the others stay for Settings → Appearance.
    --tint: text/icons (≥ 4.5:1 on canvas and card) · --tint-fill: filled buttons, white labels
@@ -155,7 +168,7 @@
 :root[data-tint='ink'] {
   --tint: light-dark(#0b0b0f, #ffffff);
   --tint-fill: light-dark(#0b0b0f, #ffffff);
-  --tint-soft: light-dark(#ececf1, #2c2c2e);
+  --tint-soft: light-dark(#efebe4, #2d2a26);
   --on-tint: light-dark(#ffffff, #0b0b0f);
 }
 
@@ -473,12 +486,6 @@ body {
 }
 @keyframes grow-up {
   from { transform: scaleY(0); }
-}
-@keyframes orb-drift-a {
-  to { transform: translate3d(-6%, 5%, 0) scale(1.06); }
-}
-@keyframes orb-drift-b {
-  to { transform: translate3d(7%, -4%, 0) scale(0.95); }
 }
 @keyframes mf-pulse {
   0%, 100% { opacity: 1; }

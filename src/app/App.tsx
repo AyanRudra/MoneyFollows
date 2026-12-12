@@ -13,6 +13,7 @@ import { BrandMark } from './Brand';
 import { QuickAddHost } from '@/features/quickadd/QuickAddHost';
 import { LockGate } from '@/features/lock/LockGate';
 import { appRoutes, loaders } from './routes';
+import { useFieldScene } from '@/ui/fx/Field';
 
 // First-run screens: a signed-in owner never downloads them. The gate shows the Splash meanwhile.
 const Welcome = lazy(() => import('@/features/onboarding/Welcome').then((m) => ({ default: m.Welcome })));
@@ -93,6 +94,7 @@ function Background() {
 function Shell() {
   const desktop = useIsDesktop();
   useShortcuts(desktop);
+  useFieldScene();
   useEffect(preloadScreens, []);
   return (
     <>

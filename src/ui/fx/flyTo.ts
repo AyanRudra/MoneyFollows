@@ -11,6 +11,7 @@
 import type { ColorName } from '@core/types.ts';
 import { cssEase } from '../Motion';
 import { prefersReducedMotion } from '@/lib/platform';
+import { pulse } from '@/lib/pulse';
 
 export interface Flight {
   /** Where the pill starts (usually the Save button's rect). */
@@ -94,6 +95,8 @@ export function flyTo(f: Flight): Promise<void> {
   return new Promise((resolve) => {
     const anim = pill.animate(frames, { duration: 620, easing: cssEase('--ease-in-out'), fill: 'forwards' });
     const land = () => {
+      // The money lands: the living field answers with a ring from this point.
+      if (anim.playState === 'finished') pulse({ kind: 'land', x: t.left + t.width / 2, y: t.top + t.height / 2, color: f.color, income: f.income });
       pill.remove();
       target.classList.remove('m-land');
       void target.offsetWidth; // restart the bump if it was already running

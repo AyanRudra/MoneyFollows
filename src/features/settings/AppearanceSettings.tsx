@@ -22,6 +22,7 @@ export function AppearanceSettings() {
   const profile = useProfile();
   const tint = usePrefs((s) => s.tint);
   const hapticsOn = usePrefs((s) => s.haptics);
+  const movingOn = usePrefs((s) => s.movingBackground);
   const [theme, setThemeState] = useState<ThemePref>(() => getTheme());
 
   const onChangeTheme = (next: ThemePref) => {
@@ -115,6 +116,23 @@ export function AppearanceSettings() {
             </span>
           </div>
         </div>
+      </Section>
+
+      <Section title="Background" footer="Reduce Motion holds it still, and Increase Contrast turns it off.">
+        <Row
+          title="Moving background"
+          subtitle="Soft colour drifts behind each screen and answers when money moves"
+          accessory={
+            <Switch
+              checked={movingOn}
+              onChange={(next) => {
+                setPrefs({ movingBackground: next });
+                haptic('tick');
+              }}
+              label="Moving background"
+            />
+          }
+        />
       </Section>
 
       <Section title="Feedback">

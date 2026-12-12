@@ -4,6 +4,7 @@ import { useIsDesktop } from '@/data/hooks';
 import { useBack } from '@/lib/nav';
 import { usePage } from '@/app/page';
 import { setPageTitle, useParentTitle } from '@/app/navStore';
+import { Field } from './fx/Field';
 
 /**
  * True once `target` has scrolled up under the sticky `bar` (its bottom edge is above the
@@ -55,7 +56,7 @@ interface ScreenProps {
   /** Control row under the title, e.g. a segmented control. It sticks under the nav bar once the title has collapsed. */
   toolbar?: ReactNode;
   width?: 'normal' | 'wide' | 'full';
-  /** A faint tinted glow behind the top of the screen (tab roots). */
+  /** The living field at full strength (tab roots and showcase screens); other screens get a quieter one. */
   ambient?: boolean;
   children: ReactNode;
 }
@@ -73,6 +74,7 @@ export function Screen({ title, subtitle, large = true, back, backTo = '/', back
   const page = usePage();
   // Back buttons follow iOS: they show the title of the screen underneath in this tab's stack.
   const prevTitle = useParentTitle(page?.id);
+  const wake = useWake(page?.active ?? false);
 
   useLayoutEffect(() => {
     if (page) setPageTitle(page.id, backTitle ?? title);
@@ -89,7 +91,8 @@ export function Screen({ title, subtitle, large = true, back, backTo = '/', back
   const backLabel = prevTitle || (typeof back === 'string' ? back : 'Back');
 
   return (
-    <div className={`min-h-dvh ${ambient ? 'ambient' : ''}`}>
+    <div className="relative isolate min-h-dvh">
+      <Field quiet={!ambient} />
       <header
         ref={header}
         className={[
@@ -129,7 +132,7 @@ export function Screen({ title, subtitle, large = true, back, backTo = '/', back
 
       {large ? (
         <div className={`mx-auto px-5 pt-1 pb-5 ${maxW}`}>
-          <h1 ref={largeTitle} className="type-display text-large">
+          <h1 ref={largeTitle} className={`type-display text-large ${wake ? 'm-wake-title' : ''}`}>
             {title}
           </h1>
           {subtitle ? <div className="mt-1.5 text-subhead text-ink-2">{subtitle}</div> : null}
@@ -152,12 +155,29 @@ export function Screen({ title, subtitle, large = true, back, backTo = '/', back
       ) : null}
 
       <div className={`mx-auto ${maxW}`}>
-        <main id={page?.active ? 'main-content' : undefined} tabIndex={page?.active ? -1 : undefined} className={`screen-bottom-pad px-4 ${large ? '' : 'pt-3'}`}>
+        <main id={page?.active ? 'main-content' : undefined} tabIndex={page?.active ? -1 : undefined} className={`screen-bottom-pad px-4 ${large ? '' : 'pt-3'} ${wake ? 'm-wake' : ''}`}>
           {children}
         </main>
       </div>
     </div>
   );
+}
+
+/** The first screen of a launch: its content rises in once, in order, as the app opens. */
+let woken = false;
+function useWake(active: boolean): boolean {
+  const [wake, setWake] = useState(() => {
+    if (woken || !active) return false;
+    woken = true;
+    return true;
+  });
+  useEffect(() => {
+    if (!wake) return;
+    // Drop the class once the last child has risen, so nothing keeps an animation around.
+    const t = window.setTimeout(() => setWake(false), 1400);
+    return () => window.clearTimeout(t);
+  }, [wake]);
+  return wake;
 }
 
 /**
