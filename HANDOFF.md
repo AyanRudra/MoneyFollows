@@ -1,6 +1,12 @@
 # Money Follows: session handoff
 
-Last updated 2026-11-08 (lead audit of waves 2 to 4 done; backend and Vercel production live at money-follows-nu.vercel.app; owner account next; see "Lead audit (2026-11-08)" below). **Read this first, then continue from "Next steps".**
+Last updated 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. Owner account next. **Read this first, then continue from "Next steps".**
+
+### Second deployment (2026-12-12)
+- Repointed `src/config.ts`, the CSP in `vercel.json`, the cron URL in `20261104000200_tick.sql` and `APP_URL` in `supabase/functions/_shared/config.ts` at the new project and address.
+- **New migration `20261212000000_service_role_grants.sql`.** New Supabase projects no longer grant the API roles access to new tables by default. `init.sql` grants `authenticated` explicitly but relied on that default for `service_role`, so the `api` function got 403 on every table (seen on the first tick). The migration grants `service_role` all tables, sequences and future tables; `anon` and `authenticated` are unchanged.
+- **Don't run `npm audit fix --force`.** It downgrades `vite-plugin-pwa` to 1.1.0 and `workbox-build` to 7.3.0; 1.1.0 doesn't accept Vite 8, so Vercel's strict `npm install` fails (ERESOLVE). The remaining 4 moderate advisories are in build tooling only (`glob`/`minimatch` under `workbox-build`); `npm audit --omit=dev` is clean. `react-router` is pinned at 7.18.7.
+- Checks after the changes: typecheck passes, 882 tests in 52 files pass, build passes, `deno check` passes.
 
 ## Status
 
@@ -124,22 +130,24 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 
 | What | Value |
 |---|---|
-| Supabase project | `Money Follows`, ref **`otlwlmrwgirdujntscjk`**, org **"AmishhYadav"**, free tier |
-| API URL | `https://otlwlmrwgirdujntscjk.supabase.co` |
-| Function base | `https://otlwlmrwgirdujntscjk.supabase.co/functions/v1/api` |
-| Publishable key | `sb_publishable_8drVkkOJrYEFqJF3C82Gfw_b1TE_Oan` (public; already in `src/config.ts`) |
-| Vercel project | `money-follows` in team `amishs-projects-ac0cba2c`, **created 2026-11-08 with the Vercel CLI** (the MCP connector returns 403 on project create) and linked to GitHub, so pushes to `main` deploy production. URL **`https://money-follows-nu.vercel.app`** (`money-follows.vercel.app` belongs to someone else). `APP_URL` in `supabase/functions/_shared/config.ts` matches it. |
-| GitHub repo | **`AmishhYadav/money-follows`** (private), branch `main`, at `e602eab`. Not linked to Vercel yet. |
-| Edge Function | `api` **deployed 2026-11-08** from `e602eab` (`--no-verify-jwt`). Smoke-tested: `/account` says no owner, auth enforced on `mcp`, `capture`, `tick`. |
+| Supabase project | `MoneyFollows`, ref **`diorfinruchikdsbwkhs`**, region `ap-northeast-2` (Seoul), free tier, in the second user's own account |
+| API URL | `https://diorfinruchikdsbwkhs.supabase.co` |
+| Function base | `https://diorfinruchikdsbwkhs.supabase.co/functions/v1/api` |
+| Publishable key | `sb_publishable_gpiZrQ5CVSBoxZ4UyTttnw_np8nQwoI` (public; in `src/config.ts`) |
+| Vercel project | `money-follows` in team `ayan-s-hobby`, created 2026-12-12 with the Vercel CLI. Connected to the GitHub repo (`vercel git connect`), so pushes to `main` deploy production. URL **`https://money-follows-omega.vercel.app`**; `APP_URL` matches it. |
+| GitHub repo | **`AyanRudra/MoneyFollows`** (public), branch `main`. Public is fine: no secrets are tracked (only fake `mfc_`/`mfs_` keys in tests); the publishable key and project ref are meant to be public. |
+| Auth settings | Public sign-up **off** (`enable_signup = false`, pushed 2026-12-12 with `supabase config push` from a scratch config; no `config.toml` is kept in the repo). The owner is created through the admin API in `api/account.ts`, which ignores that setting. |
+| Edge Function | `api` deployed 2026-12-12 (`--no-verify-jwt --use-api`). Smoke-tested: `/account` says no owner, auth enforced on `mcp`, `capture`, `tick`. |
+| Migrations | All six applied 2026-12-12 with `npx supabase db push --remote=diorfinruchikdsbwkhs --skip-vault --yes` (no DB password needed; uses the CLI login). |
 | Connector / shortcut keys | `mfc_…` / `mfs_…`; only SHA-256 hashes in `access_tokens`. None created yet. |
-| Owner account | **Not created.** The user creates it themselves after the deploy. |
+| Owner account | Created by the second user themselves, with their own email, on first launch. Never by an agent. |
 
 ## Gotchas
 
 - **Supabase free tier allows 2 projects, counted across every org you own or admin.** To make room for this one, **Chalk's project was paused**. The owner decided (2026-11-04) to keep it paused: they aren't using Chalk. Don't restore it.
-- **The Supabase CLI crashes (SIGKILL) on this Mac.** Migrations were applied through the Supabase MCP (`apply_migration`). Function deploys need either a working CLI (`supabase functions deploy api --no-verify-jwt --use-api`) or the MCP (`deploy_edge_function`, `verify_jwt: false`, with the full file list including `_shared/**`). Run `deno check` first.
-- **Migrations:** all five are applied (2026-11-08: `tick`, `storage_update_policy`, `goal_moves_cascade` after `api` was deployed). The `mf-tick` cron calls the function every minute; the first call returned 200 and synced 58 FX rates. Advisors: only INFO lints (server-only `notification_log` has no policies by design; unindexed FKs and unused indexes on an empty DB).
-- **Supabase CLI:** the Homebrew binary is SIGKILLed; use `npx -y supabase@latest functions deploy api --no-verify-jwt --use-api --remote=otlwlmrwgirdujntscjk --yes` (agent runs need `--yes`).
+- **Supabase CLI:** on this Mac `npx supabase` works (v3.6, logged in to the second user's account). Deploy: `npx supabase functions deploy api --no-verify-jwt --use-api --project-ref diorfinruchikdsbwkhs --yes`. Migrations: `npx supabase db push --remote=diorfinruchikdsbwkhs --skip-vault --yes` (dry run with `--dry-run`). Logs: `npx supabase logs --remote=diorfinruchikdsbwkhs --service edge`. `supabase login` and `vercel login` need a real terminal (the Terminal app), not `!` in Claude Code.
+- **The Supabase and Vercel connectors in Claude belong to the original developer's accounts.** Don't use them for this deployment; use the CLIs on this Mac.
+- **New tables need a `service_role` grant on new Supabase projects** (covered for future tables by the default privileges in `20261212000000_service_role_grants.sql`). Keep granting `authenticated` explicitly in each migration, as `init.sql` does.
 - Rows are soft-deleted. Server code and queries must filter `deleted_at is null`; the app uses `alive()` or the hooks. The server purges tombstones after 30 days.
 - Money columns are `bigint` paise; PostgREST and realtime can return them as strings. `sync.ts` normalises the numeric columns (`NUMERIC` map): add new money columns there.
 - The glass `backdrop-filter` values must be written out in full (no CSS variables inside `-webkit-backdrop-filter`). Headless WebKit draws no blur: judge in Chromium.
@@ -152,8 +160,8 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 ## Next steps (in order)
 
 1. Phase 0, design hold point, waves 1 to 4: done. Lead audit of waves 2 to 4: done (2026-11-08, `e602eab`).
-2. Backend go-live: done (2026-11-08). `api` deployed, all migrations applied, tick running.
-3. Vercel production: done (2026-11-08). Project `money-follows`, linked to GitHub, live at `https://money-follows-nu.vercel.app`.
-4. **Owner: create the account right away** on the live site. Until an owner exists, `POST /account` is open to anyone who finds it.
-5. After that, pushes to `main` deploy production. Then check on the real iPhone: install to Home Screen, push permission, Shortcuts capture with a fresh key, SMS automation, UPI app links (GPay, PhonePe, Paytm).
+2. Second deployment (2026-12-12): Supabase project, all migrations, `api` function and Vercel production done; live at `https://money-follows-omega.vercel.app`.
+3. **Second user: create the account right away** on the live site, with their own email. Until an owner exists, `POST /account` is open to anyone who finds it. (Public sign-up is already off.)
+4. GitHub and Vercel: done (2026-12-12). Repo pushed and connected; pushes to `main` deploy production.
+5. Check on the real iPhone: install to Home Screen, push permission, Shortcuts capture with a fresh key, SMS automation, UPI app links (GPay, PhonePe, Paytm).
 6. Work through "Known follow-ups".
