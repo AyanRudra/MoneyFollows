@@ -3,7 +3,7 @@
 // The QA dev server (vite.qa.config.ts) builds the app with SUPABASE_URL pointing at
 // http://localhost:5199/__mock. Every request there is answered by mock.mjs from an in-memory copy
 // of fixture.mjs. Anything addressed to a real supabase.co host is aborted and reported, so QA can
-// never touch the real project or take the single owner slot.
+// never touch the real project or create real accounts.
 //
 //   import { open, shot, closeBrowser } from './scripts/qa/harness.mjs';
 //   const s = await open({ device: 'iphone', theme: 'dark', path: '/plan', variant: 'student' });
@@ -70,14 +70,15 @@ export function nowIST() {
  * @param {'light'|'dark'} [o.theme]
  * @param {string} [o.path]            route to open, e.g. '/plan'
  * @param {'student'|'stress'|'empty'} [o.variant]  which fixture (see fixture.mjs). 'empty' is signed in but not onboarded, so you land on Setup.
- * @param {'signedIn'|'signedOut'} [o.state]  signedOut shows Welcome (sign in, or create the account when owner is 'no')
+ * @param {'signedIn'|'signedOut'} [o.state]  signedOut shows the login page (Welcome)
  * @param {string} [o.today]           Asia/Kolkata wall clock "2026-11-04T14:30" or just a date. Default: the real current time
  * @param {'indigo'|'blue'|'mint'|'ink'} [o.tint]  seeds localStorage mf:prefs
  * @param {boolean} [o.hideAmounts]    seeds mf:prefs so every amount shows as dots
  * @param {boolean} [o.reducedMotion]
  * @param {'more'} [o.contrast]        Increase Contrast; the app swaps glass for solid surfaces, as it does for Reduce Transparency
  * @param {'small'|'default'|'large'|'xl'|'xxl'|'xxxl'|number} [o.text]  Dynamic Type (xxxl = 23px). Mac: sets the root font size
- * @param {'yes'|'no'|'offline'} [o.owner]  signedOut only: whether an account exists
+ * @param {boolean} [o.firstRun]     signedOut only: no accounts yet, so the login page sets up the admin
+ * @param {'ok'|'exists'|'invalid'} [o.join]  what the mock does when an account is created
  * @param {'ok'|'fail'} [o.signIn]     what the mock does with a password sign-in
  * @param {number} [o.latency]         ms added to every mock response
  * @param {boolean} [o.restDown]       every table read and write fails with 503
@@ -96,7 +97,7 @@ export async function open(o = {}) {
 
   const fixture = o.fixture ?? buildFixture({ today: o.today ?? o.now ?? nowIST(), variant });
   const nowMs = fixture.now.ms;
-  const backend = createBackend(fixture, { nowMs, owner: o.owner ?? 'yes', signIn: o.signIn ?? 'ok', latency: o.latency, restDown: o.restDown });
+  const backend = createBackend(fixture, { nowMs, firstRun: o.firstRun, join: o.join ?? 'ok', signIn: o.signIn ?? 'ok', latency: o.latency, restDown: o.restDown });
 
   const context = await (await browser(o.engine, o.headed)).newContext({
     viewport: device.viewport,

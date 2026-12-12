@@ -3,8 +3,8 @@
 Screenshots of every Money Follows screen, signed in, with realistic money, and no Supabase involved.
 
 - `vite.qa.config.ts` runs the app on <http://localhost:5199> with `SUPABASE_URL` set to `http://localhost:5199/__mock`. HMR is off, so an edit never reloads a page mid-screenshot; each new page gets the latest code.
-- `harness.mjs` opens Playwright WebKit pages (devices, theme, tint, text size, contrast, clock) and routes everything under `/__mock` to `mock.mjs`. Requests to any `supabase.co` host are aborted and fail the run, so QA can't reach the real project or take the single owner slot.
-- `mock.mjs` is an in-memory Supabase: PostgREST (filters, `order=updated_at,id`, `offset`/`limit` paging, `Content-Range`, `.single()`), auth (a fake signed-in owner), Storage (receipts), the `api` function (`account`, `push`) and a Realtime socket. Writes are kept in memory and checked like the real database (integer money, CHECKs, unique indexes, foreign keys, cascades), so a bad write in the app is rejected and the sync engine reverts it, as it would in production.
+- `harness.mjs` opens Playwright WebKit pages (devices, theme, tint, text size, contrast, clock) and routes everything under `/__mock` to `mock.mjs`. Requests to any `supabase.co` host are aborted and fail the run, so QA can't reach the real project or create real accounts.
+- `mock.mjs` is an in-memory Supabase: PostgREST (filters, `order=updated_at,id`, `offset`/`limit` paging, `Content-Range`, `.single()`), auth (a fake signed-in person; sign-in can be told to fail), Storage (receipts), the `api` function (`account` with invite-only creation, `push`), the admin's `invites` table and a Realtime socket. Writes are kept in memory and checked like the real database (integer money, CHECKs, unique indexes, foreign keys, cascades), so a bad write in the app is rejected and the sync engine reverts it, as it would in production.
 - `fixture.mjs` builds the fake money (see Fixtures). `fixture.d.mts` and `mock.d.mts` are type declarations so `tests/fixture.test.ts` type-checks.
 
 ## Run
@@ -16,7 +16,7 @@ npm run qa:shoot -- --out qa-shots --devices iphone,mac --themes light,dark
 
 With no routes `qa:shoot` shoots `/`, `/activity`, `/plan`, `/insights`, `/people` and `/settings`; list routes to shoot others. Files are named `<route>-<device>-<theme>[-<tint>][-tag].png` (`/` is `home`).
 
-`shoot.mjs` options: `--variant student|stress|empty`, `--state signedIn|signedOut`, `--owner yes|no|offline` (signedOut), `--today 2026-11-04T14:30` (Asia/Kolkata wall clock; default is the real current time), `--tints indigo,blue,mint,ink`, `--text small|default|large|xl|xxl|xxxl`, `--contrast` (Increase Contrast), `--reduced-motion`, `--hide` (hide amounts), `--full`, `--scroll 600`, `--tag name`, `--engine chromium`.
+`shoot.mjs` options: `--variant student|stress|empty`, `--state signedIn|signedOut`, `--first-run`, `--join ok|exists|invalid` (signedOut), `--today 2026-11-04T14:30` (Asia/Kolkata wall clock; default is the real current time), `--tints indigo,blue,mint,ink`, `--text small|default|large|xl|xxl|xxxl`, `--contrast` (Increase Contrast), `--reduced-motion`, `--hide` (hide amounts), `--full`, `--scroll 600`, `--tag name`, `--engine chromium`.
 
 Devices: `iphone` (402x874, DPR 3, touch, installed app with the home indicator inset), `iphone-notch` (same with a 62px top inset), `iphone-se`, `iphone-max` (440x956), `iphone-safari` (before install), `mac` (1440x900, DPR 2), `mac-small` (1024x720, the sidebar breakpoint).
 
@@ -49,7 +49,7 @@ await s.close();                                     // throws if anything tried
 await closeBrowser();
 ```
 
-`open()` options: `device`, `theme` (light | dark), `path`, `variant` (student | stress | empty), `state` (signedIn | signedOut), `today`, `tint` (indigo | blue | mint | ink), `hideAmounts`, `reducedMotion`, `contrast: 'more'`, `text` (small | default | large | xl | xxl | xxxl, or a pixel size), `owner`, `signIn: 'fail'`, `latency` (ms), `restDown`, `engine`, `headed`, `liveClock`, `fixture` (a prebuilt one). It returns `{ page, context, backend, fixture, leaks, errors, goto, reload, settle, shot, click, close }`. The harness also exports `settle`, `shot`, `DEVICES`, `TEXT_SIZES`, `buildFixture`, `chromium`, `webkit` and `devices`, so scripts outside the repo need no Playwright install of their own.
+`open()` options: `device`, `theme` (light | dark), `path`, `variant` (student | stress | empty), `state` (signedIn | signedOut), `today`, `tint` (indigo | blue | mint | ink), `hideAmounts`, `reducedMotion`, `contrast: 'more'`, `text` (small | default | large | xl | xxl | xxxl, or a pixel size), `firstRun`, `join` (ok | exists | invalid), `signIn: 'fail'`, `latency` (ms), `restDown`, `engine`, `headed`, `liveClock`, `fixture` (a prebuilt one). It returns `{ page, context, backend, fixture, leaks, errors, goto, reload, settle, shot, click, close }`. The harness also exports `settle`, `shot`, `DEVICES`, `TEXT_SIZES`, `buildFixture`, `chromium`, `webkit` and `devices`, so scripts outside the repo need no Playwright install of their own.
 
 How the options reach the app:
 

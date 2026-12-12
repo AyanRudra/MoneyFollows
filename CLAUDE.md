@@ -45,7 +45,7 @@ Personal finance PWA for the user's iPhone + Mac: expenses, income, transfers, a
 - After each wave: typecheck, tests, `deno check`, build, visual QA, update HANDOFF.md, then **stop at the hold point** and wait for the user. Hold points: design sign-off (Phase 0), after each wave, before the first deploy.
 
 ## Never
-- Never create the owner account with test data: the app allows one account and it must be the user's.
+- Never create the admin account with test data: the first account becomes the admin and must be the user's. Accounts are invite-only (`POST /account` plus `public.invites`); Supabase public sign-up stays off.
 - Never put secrets in chat or the repo; generate them in Vault or inside the function. The Supabase publishable key in `src/config.ts` is the only key that belongs in the repo.
 - Never delete or overwrite user data in bulk (connector, import, rules) without a preview and explicit confirmation.
 - Never use floats for money, `navigate(-1)`, more than three real-glass layers on a screen, or red for ordinary spending.

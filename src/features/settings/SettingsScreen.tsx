@@ -11,6 +11,7 @@ import {
   Lock,
   ShieldCheck,
   SignOut,
+  UserPlus,
   Sparkle,
   Tag,
   UploadSimple,
@@ -233,6 +234,14 @@ export function SettingsScreen() {
       </Section>
 
       <Section title="Account">
+        {auth.role === 'admin' ? (
+          <Row
+            icon={<UserPlus size={18} weight="bold" aria-hidden />}
+            title="Invite people"
+            subtitle="Single-use links for friends to get their own account"
+            to="/settings/invites"
+          />
+        ) : null}
         <Row
           icon={
             syncStatus === 'error' ? (

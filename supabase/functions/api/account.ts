@@ -1,12 +1,15 @@
-// The single owner's account.
-// GET    → { ownerExists }
-// POST   → { email, password, name?, timezone? } creates the owner (once, ever).
+// Accounts. Money Follows is invite-only: the first account is the admin, and everyone after
+// that needs a single-use invite from the admin (public.invites). Supabase Auth's own sign-up
+// stays off; this route is the only way in, and a database guard backs it up.
+// GET    → { firstRun }  true until the first (admin) account exists
+// POST   → { email, password, name?, timezone?, invite? } creates an account
 // DELETE → (signed in) { confirm: "DELETE", scope: "data" | "account" }
 //          "data" wipes every finance row and receipt but keeps the sign-in, so the app
 //          returns to first-run setup; "account" also deletes the login itself.
 
-import { adminClient, json, preflight, requestUser, serverError, type Admin } from '../_shared/server.ts';
+import { adminClient, json, preflight, requestUser, serverError, sha256Hex, type Admin } from '../_shared/server.ts';
 import { isValidTimeZone } from '../_shared/core/dates.ts';
+import { INVITE_RE } from '../_shared/core/invites.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -46,12 +49,6 @@ const OWNER_TABLES = [
   'access_tokens',
   'notification_log',
 ] as const;
-
-async function ownerExists(admin: Admin): Promise<boolean> {
-  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
-  if (error) throw error;
-  return data.users.length > 0;
-}
 
 /** Every object path under `<prefix>/`, descending into sub-folders (entries without an id). */
 async function listReceiptPaths(admin: Admin, prefix: string, depth = 0): Promise<string[]> {
@@ -107,34 +104,60 @@ async function eraseData(admin: Admin, userId: string): Promise<{ receipts: numb
   return { receipts };
 }
 
-async function createOwner(req: Request, admin: Admin): Promise<Response> {
+async function anyAccount(admin: Admin): Promise<boolean> {
+  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
+  if (error) throw error;
+  return data.users.length > 0;
+}
+
+async function createAccount(req: Request, admin: Admin): Promise<Response> {
   const body = await req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');
   const name = String(body?.name ?? '').trim().slice(0, 80);
   const timezone = String(body?.timezone ?? '');
+  const invite = String(body?.invite ?? '').trim();
 
-  if (!EMAIL_RE.test(email)) return json({ error: 'Enter a valid email address.' }, { status: 400 });
+  if (!EMAIL_RE.test(email) || email.length > 320) return json({ error: 'Enter a valid email address.' }, { status: 400 });
   if (password.length < 8) return json({ error: 'Use at least 8 characters for your password.' }, { status: 400 });
   if (new TextEncoder().encode(password).length > 72) return json({ error: 'That password is too long.' }, { status: 400 });
-  if (await ownerExists(admin)) return json({ error: 'This Money Follows already has an account. Sign in instead.' }, { status: 409 });
+
+  // The first account sets this Money Follows up and becomes the admin; the rest need an invite.
+  const first = !(await anyAccount(admin));
+  let inviteId: string | null = null;
+  if (!first) {
+    if (!INVITE_RE.test(invite)) {
+      return json({ error: 'You need an invite to join. Ask the admin for a link.', code: 'invite_required' }, { status: 403 });
+    }
+    const { data, error } = await admin.rpc('mf_claim_invite', { p_code_hash: await sha256Hex(invite), p_email: email });
+    if (error) throw new Error(`claim invite: ${error.message}`);
+    if (!data) {
+      return json(
+        { error: 'This invite has expired, was revoked or was already used. Ask the admin for a new one.', code: 'invite_invalid' },
+        { status: 403 },
+      );
+    }
+    inviteId = data as string;
+  }
 
   const { error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
     user_metadata: { display_name: name || null, timezone: isValidTimeZone(timezone) ? timezone : 'Asia/Kolkata' },
-    app_metadata: { mf_role: 'owner' },
+    app_metadata: { mf_role: first ? 'admin' : 'member' },
   });
   if (error) {
-    // The database guard also refuses a second user, which is how a race shows up here.
-    const taken = /already/i.test(error.message);
-    return json(
-      { error: taken ? 'This Money Follows already has an account. Sign in instead.' : "Couldn't create the account. Try again." },
-      { status: taken ? 409 : 400 },
-    );
+    if (inviteId) await admin.rpc('mf_release_invite', { p_invite: inviteId });
+    if (/already/i.test(error.message)) {
+      return json({ error: 'There is already an account with this email. Sign in instead.', code: 'exists' }, { status: 409 });
+    }
+    // Two first-run sign-ups at once: the database guard lets only one through.
+    if (first) return json({ error: 'Someone just set up this Money Follows. Ask them for an invite.', code: 'invite_required' }, { status: 403 });
+    console.error('account create', error);
+    return json({ error: "Couldn't create the account. Try again." }, { status: 400 });
   }
-  return json({ ok: true });
+  return json({ ok: true, role: first ? 'admin' : 'member' });
 }
 
 async function erase(req: Request, admin: Admin): Promise<Response> {
@@ -161,8 +184,8 @@ export async function handleAccount(req: Request): Promise<Response> {
   const admin = adminClient();
 
   try {
-    if (req.method === 'GET') return json({ ownerExists: await ownerExists(admin) });
-    if (req.method === 'POST') return await createOwner(req, admin);
+    if (req.method === 'GET') return json({ firstRun: !(await anyAccount(admin)) });
+    if (req.method === 'POST') return await createAccount(req, admin);
     if (req.method === 'DELETE') return await erase(req, admin);
     return json({ error: 'Method not allowed' }, { status: 405 });
   } catch (err) {

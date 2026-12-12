@@ -1,20 +1,35 @@
-// Signed-out screen: install guide on iPhone, then create the account or sign in.
+// Signed-out screen: install guide on iPhone, then the login page (sign in or create an account).
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Export, PlusSquare } from '@phosphor-icons/react';
-import { createOwner, ownerExists, signIn } from '@/data/auth';
+import { createAccount, isFirstRun, signIn } from '@/data/auth';
+import { parseInviteCode } from '@core/invites.ts';
 import { isIOS, isStandalone } from '@/lib/platform';
 import { BrandMark } from '@/app/Brand';
 import { TextField } from '@/ui/Controls';
 import { Button } from '@/ui/Button';
+import { Collapse, Swap } from '@/ui/Motion';
 import { Spinner } from '@/ui/Spinner';
 import { Atmosphere } from '@/ui/Atmosphere';
 
 const EMAIL = /^\S+@\S+\.\S+$/;
 
+/** The invite code in the address (`?invite=…`), read once and then removed from the URL and history. */
+function takeInviteFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const url = new URL(window.location.href);
+  const raw = url.searchParams.get('invite');
+  if (raw === null) return null;
+  url.searchParams.delete('invite');
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  return parseInviteCode(raw);
+}
+
 export function Welcome() {
-  const [step, setStep] = useState<'install' | 'account'>(() => (isIOS && !isStandalone() ? 'install' : 'account'));
+  const [invite] = useState(takeInviteFromUrl);
+  // With an invite, create the account right here; the Home Screen app would open without the link.
+  const [step, setStep] = useState<'install' | 'account'>(() => (isIOS && !isStandalone() && !invite ? 'install' : 'account'));
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col px-5 pt-[var(--sat)] pb-[calc(var(--sab)+24px)]">
@@ -52,7 +67,7 @@ export function Welcome() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.26, ease: [0.16, 1, 0.3, 1] }}
         >
-          {step === 'install' ? <InstallGuide onContinue={() => setStep('account')} /> : <AccountStep />}
+          {step === 'install' ? <InstallGuide onContinue={() => setStep('account')} /> : <AccountStep invite={invite} />}
         </motion.div>
       </div>
     </div>
@@ -97,27 +112,29 @@ function GuideStep({ n, icon, title, body, last }: { n: number; icon: ReactNode;
   );
 }
 
-function AccountStep() {
+type Mode = 'signIn' | 'create';
+
+function AccountStep({ invite }: { invite: string | null }) {
   // undefined = checking, null = can't reach the server
-  const [owner, setOwner] = useState<boolean | null | undefined>(undefined);
+  const [firstRun, setFirstRun] = useState<boolean | null | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    ownerExists().then((v) => alive && setOwner(v));
+    isFirstRun().then((v) => alive && setFirstRun(v));
     return () => {
       alive = false;
     };
   }, [attempt]);
 
-  if (owner === undefined)
+  if (firstRun === undefined)
     return (
       <div className="grid place-items-center py-10 text-ink-3" role="status" aria-label="Checking">
         <Spinner />
       </div>
     );
 
-  if (owner === null)
+  if (firstRun === null)
     return (
       <div className="text-center">
         <h2 className="type-display text-title2">Can't reach Money Follows</h2>
@@ -125,7 +142,7 @@ function AccountStep() {
         <Button
           className="mt-5"
           onClick={() => {
-            setOwner(undefined);
+            setFirstRun(undefined);
             setAttempt((a) => a + 1);
           }}
         >
@@ -134,21 +151,46 @@ function AccountStep() {
       </div>
     );
 
-  return <AccountForm create={!owner} onOwnerFound={() => setOwner(true)} />;
+  return <AccountForm firstRun={firstRun} linkInvite={invite} />;
 }
 
-function AccountForm({ create, onOwnerFound }: { create: boolean; onOwnerFound: () => void }) {
+/**
+ * The login page. Sign in, or create an account: the very first one sets Money Follows up and
+ * becomes the admin; after that, creating an account needs an invite from the admin.
+ * Email and password carry over when switching between the two.
+ */
+function AccountForm({ firstRun, linkInvite }: { firstRun: boolean; linkInvite: string | null }) {
+  const [mode, setMode] = useState<Mode>(firstRun || linkInvite ? 'create' : 'signIn');
+  const create = mode === 'create';
+  const needsInvite = create && !firstRun;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [pasted, setPasted] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const invite = linkInvite ?? parseInviteCode(pasted);
   const problems = {
     name: create && !name.trim() ? 'Enter your name.' : null,
     email: !EMAIL.test(email.trim()) ? 'Enter a valid email address.' : null,
-    password: !password ? 'Enter your password.' : create && password.length < 8 ? 'Use at least 8 characters.' : null,
+    password: !password
+      ? create
+        ? 'Choose a password.'
+        : 'Enter your password.'
+      : create && password.length < 8
+        ? 'Use at least 8 characters.'
+        : create && new TextEncoder().encode(password).length > 72
+          ? 'That password is too long.'
+          : null,
+    invite: needsInvite && !invite ? 'Paste the invite link the admin sent you.' : null,
+  };
+
+  const switchTo = (next: Mode) => {
+    setMode(next);
+    setTried(false);
+    setError(null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -156,23 +198,57 @@ function AccountForm({ create, onOwnerFound }: { create: boolean; onOwnerFound: 
     if (busy) return;
     setTried(true);
     setError(null);
-    if (problems.name || problems.email || problems.password) return;
+    if (problems.name || problems.email || problems.password || problems.invite) return;
     setBusy(true);
-    const message = create ? await createOwner(email.trim(), password, name.trim()) : await signIn(email, password);
-    // On success the auth store swaps this screen out, so keep the spinner going.
+    if (create) {
+      const result = await createAccount({ email, password, name, invite: firstRun ? null : invite });
+      // Signed in: the auth store swaps this screen out, so keep the spinner going.
+      if (result.ok) return;
+      setBusy(false);
+      // Already has an account: switch to sign-in with the email and password still filled in.
+      if (result.code === 'exists') switchTo('signIn');
+      setError(result.message);
+      return;
+    }
+    const message = await signIn(email, password);
     if (message) {
       setError(message);
       setBusy(false);
-      // The account may exist even though signing in failed; switch to sign-in so a retry doesn't hit "already exists".
-      if (create && (await ownerExists())) onOwnerFound();
     }
   };
 
+  const title = firstRun ? 'Set up Money Follows' : create ? 'Create your account' : 'Sign in';
+
   return (
-    <form onSubmit={submit} noValidate>
-      <h2 className="type-display mb-4 px-1 text-title2">{create ? 'Create your account' : 'Sign in'}</h2>
-      <div className="space-y-3">
-        {create ? (
+    <form onSubmit={submit} noValidate aria-labelledby="account-title">
+      <h2 id="account-title" className="type-display mb-1 px-1 text-title2">
+        <Swap id={title}>{title}</Swap>
+      </h2>
+      <p className="mb-4 px-1 text-subhead text-ink-2">
+        {firstRun
+          ? "You'll be the admin. Only people you invite can join."
+          : !create
+            ? 'Welcome back.'
+            : linkInvite
+              ? "You're invited. Choose the email and password you'll sign in with."
+              : 'Money Follows is invite-only.'}
+      </p>
+      <Collapse show={create}>
+        <div className="space-y-3 pb-3">
+          {needsInvite && !linkInvite ? (
+            <TextField
+              label="Invite link"
+              name="invite"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              placeholder="Paste the link the admin sent you"
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              error={tried ? problems.invite : null}
+            />
+          ) : null}
           <TextField
             label="Name"
             name="name"
@@ -184,7 +260,9 @@ function AccountForm({ create, onOwnerFound }: { create: boolean; onOwnerFound: 
             onChange={(e) => setName(e.target.value)}
             error={tried ? problems.name : null}
           />
-        ) : null}
+        </div>
+      </Collapse>
+      <div className="space-y-3">
         <TextField
           label="Email"
           name="email"
@@ -217,9 +295,16 @@ function AccountForm({ create, onOwnerFound }: { create: boolean; onOwnerFound: 
         </p>
       ) : null}
       <Button type="submit" size="lg" block loading={busy} className="mt-5">
-        {create ? 'Create account' : 'Sign in'}
+        {firstRun ? 'Create admin account' : create ? 'Create account' : 'Sign in'}
       </Button>
-      {create ? <p className="mt-3 text-center text-footnote text-ink-2">Money Follows has one account: yours.</p> : null}
+      {firstRun ? null : (
+        <>
+          <p className="mt-5 text-center text-subhead text-ink-2">{create ? 'Already have an account?' : 'Got an invite?'}</p>
+          <Button variant="plain" block onClick={() => switchTo(create ? 'signIn' : 'create')} disabled={busy}>
+            {create ? 'Sign in instead' : 'Create your account'}
+          </Button>
+        </>
+      )}
     </form>
   );
 }

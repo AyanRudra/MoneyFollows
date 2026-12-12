@@ -14,7 +14,7 @@ import { EMAIL, TABLES, USER_ID } from './fixture.mjs';
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
-/** A signed-in owner whose session lasts a year, so supabase-js never tries to refresh it. */
+/** A signed-in person (the admin, unless user.mf_role says otherwise) whose session lasts a year, so supabase-js never tries to refresh it. */
 export function session(nowMs, user = {}) {
   const exp = Math.floor(nowMs / 1000) + 365 * 86400;
   const owner = {
@@ -23,7 +23,7 @@ export function session(nowMs, user = {}) {
     role: 'authenticated',
     email: EMAIL,
     email_confirmed_at: new Date(nowMs - 86400_000).toISOString(),
-    app_metadata: { provider: 'email', providers: ['email'] },
+    app_metadata: { provider: 'email', providers: ['email'], mf_role: user.mf_role ?? 'admin' },
     user_metadata: { display_name: user.display_name ?? 'Amish' },
     created_at: new Date(nowMs - 200 * 86400_000).toISOString(),
     updated_at: new Date(nowMs).toISOString(),
@@ -205,7 +205,7 @@ const UNIQUES = [
   { table: 'net_worth_snapshots', name: 'net_worth_snapshots_user_id_day_key', key: (r) => [r.day], live: false },
 ];
 
-const KNOWN = new Set([...TABLES, 'profiles', 'push_subscriptions', 'access_tokens', 'fx_rates']);
+const KNOWN = new Set([...TABLES, 'profiles', 'push_subscriptions', 'access_tokens', 'invites', 'fx_rates']);
 const WRITABLE_PROFILE_ONLY_UPDATE = new Set(['profiles']);
 const READ_ONLY_TABLES = new Set(['net_worth_snapshots', 'fx_rates']);
 
@@ -357,7 +357,7 @@ const PLACEHOLDER_RECEIPT = `<svg xmlns="http://www.w3.org/2000/svg" width="1080
 
 /**
  * @param {object} fixture  the result of buildFixture()
- * @param {object} opts     nowMs; owner 'yes'|'no'|'offline'; signIn 'ok'|'fail'; latency (ms); restDown
+ * @param {object} opts     nowMs; firstRun (no accounts yet); join 'ok'|'exists'|'invalid' (account creation); signIn 'ok'|'fail'; latency (ms); restDown
  */
 export function createBackend(fixture, opts = {}) {
   const nowMs = opts.nowMs ?? fixture.now.ms;
@@ -365,11 +365,11 @@ export function createBackend(fixture, opts = {}) {
   /** The server clock: the fixture's "now", then running forward, so new updated_at values always sort last. */
   const serverNow = () => new Date(nowMs + (Date.now() - startedAt)).toISOString();
 
-  const db = { profiles: [structuredClone(fixture.profile)], push_subscriptions: [], access_tokens: [], fx_rates: [] };
+  const db = { profiles: [structuredClone(fixture.profile)], push_subscriptions: [], access_tokens: [], invites: [], fx_rates: [] };
   for (const t of TABLES) db[t] = structuredClone(fixture.rows[t] ?? []);
   const blobs = new Map();
   const log = [];
-  const state = { restDown: Boolean(opts.restDown), owner: opts.owner ?? 'yes', signIn: opts.signIn ?? 'ok', latency: opts.latency ?? 0 };
+  const state = { restDown: Boolean(opts.restDown), firstRun: Boolean(opts.firstRun), join: opts.join ?? 'ok', signIn: opts.signIn ?? 'ok', latency: opts.latency ?? 0 };
   /** Extra Edge Function routes: backend.routes.share = (req) => ({ status, body }). Used by later features. */
   const routes = {};
   const sockets = new Set();
@@ -527,10 +527,18 @@ export function createBackend(fixture, opts = {}) {
     const route = sub.split('/').filter(Boolean)[0] ?? '';
     if (routes[route]) return routes[route]({ method, sub, body: bodyText });
     if (route === 'account') {
-      if (state.owner === 'offline') return { abort: true };
-      if (method === 'GET') return reply(200, { ownerExists: state.owner !== 'no' });
+      if (method === 'GET') return reply(200, { firstRun: state.firstRun });
       let body = {};
       try { body = JSON.parse(bodyText || '{}'); } catch { /* an empty body is fine */ }
+      if (method === 'POST' && body.email) {
+        // Like api/account.ts: the first account needs no invite; later ones need a valid one.
+        if (!state.firstRun && !/^mfi_[A-Za-z0-9_-]{16,64}$/.test(body.invite ?? '')) {
+          return reply(403, { error: 'You need an invite to join. Ask the admin for a link.', code: 'invite_required' });
+        }
+        if (state.join === 'invalid') return reply(403, { error: 'This invite has expired, was revoked or was already used. Ask the admin for a new one.', code: 'invite_invalid' });
+        if (state.join === 'exists') return reply(409, { error: 'There is already an account with this email. Sign in instead.', code: 'exists' });
+        return reply(200, { ok: true, role: state.firstRun ? 'admin' : 'member' });
+      }
       if (body.scope === 'data' || body.scope === 'account') {
         if (body.confirm !== 'DELETE') return reply(400, { error: 'Send confirm: "DELETE" to go ahead.' });
         for (const t of TABLES) db[t] = [];

@@ -142,7 +142,7 @@ function RuleForm({ open, onClose, rule, prefill, onSaved }: { open: boolean; on
       >
         <div className="space-y-6 px-4 pt-2 pb-6">
           <div>
-            <div className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="What kind">
+            <div className="no-scrollbar -mx-4 flex scroll-px-4 snap-x gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="What kind">
               {KINDS.map((k) => {
                 const on = d.kind === k.kind;
                 return (

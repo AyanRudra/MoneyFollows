@@ -5,7 +5,7 @@
 //
 // With no routes it shoots the six top-level screens: / /activity /plan /insights /people /settings.
 // Options: --out DIR · --devices LIST · --themes LIST · --tints LIST · --variant student|stress|empty
-//          --state signedIn|signedOut · --owner yes|no|offline (signedOut) · --today 2026-11-04T14:30
+//          --state signedIn|signedOut · --first-run · --join ok|exists|invalid (signedOut) · --today 2026-11-04T14:30
 //          --text small..xxxl · --contrast (Increase Contrast) · --reduced-motion · --hide (hide amounts)
 //          --full (whole scroll height) · --scroll PX · --tag NAME (file-name suffix)
 //          --engine chromium (only to judge glass blur; WebKit can't draw it headless)
@@ -13,7 +13,7 @@
 
 import { closeBrowser, open, shot } from './harness.mjs';
 
-const FLAGS = new Set(['full', 'contrast', 'reduced-motion', 'hide']);
+const FLAGS = new Set(['full', 'contrast', 'reduced-motion', 'hide', 'first-run']);
 const args = process.argv.slice(2);
 const opt = { out: 'qa-shots', devices: 'iphone', themes: 'light', variant: 'student', state: 'signedIn' };
 const routes = [];
@@ -40,7 +40,8 @@ try {
             path: route,
             variant: opt.variant,
             state: opt.state,
-            owner: opt.owner,
+            firstRun: Boolean(opt['first-run']),
+            join: opt.join,
             today: opt.today,
             text: opt.text,
             contrast: opt.contrast ? 'more' : undefined,

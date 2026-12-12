@@ -547,11 +547,16 @@ describe('mock backend', () => {
     expect((await call(b, 'POST', '/rest/v1/net_worth_snapshots', {})).status).toBe(403);
   });
 
-  it('serves auth and the api function for a fake owner, and erases data on request', async () => {
+  it('serves auth, invite-only account creation and the api function, and erases data on request', async () => {
     const b = createBackend(student);
     const token = json(await call(b, 'POST', '/auth/v1/token?grant_type=password', { email: 'x', password: 'y' }));
     expect(token.user.id).toBe(USER_ID);
-    expect(json(await call(b, 'GET', '/functions/v1/api/account'))).toEqual({ ownerExists: true });
+    expect(json(await call(b, 'GET', '/functions/v1/api/account'))).toEqual({ firstRun: false });
+    const join = { email: 'x@y.z', password: 'longenough', invite: 'mfi_' + 'a'.repeat(32) };
+    expect((await call(b, 'POST', '/functions/v1/api/account', { ...join, invite: undefined })).status).toBe(403);
+    expect(json(await call(b, 'POST', '/functions/v1/api/account', join))).toEqual({ ok: true, role: 'member' });
+    expect(json(await call(createBackend(student, { firstRun: true }), 'POST', '/functions/v1/api/account', { ...join, invite: undefined }))).toEqual({ ok: true, role: 'admin' });
+    expect((await call(createBackend(student, { join: 'invalid' }), 'POST', '/functions/v1/api/account', join)).status).toBe(403);
     expect((await call(b, 'POST', '/functions/v1/api/account', { scope: 'data', confirm: 'DELETE' })).status).toBe(200);
     expect(b.db.transactions).toHaveLength(0);
     const down = createBackend(student, { restDown: true });

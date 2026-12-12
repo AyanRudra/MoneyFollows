@@ -64,7 +64,7 @@ export function StoryCards({ stories, label }: { stories: Story[]; label: string
         role="region"
         aria-label={label}
         tabIndex={0}
-        className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-1 motion-reduce:scroll-auto"
+        className="no-scrollbar -mx-4 flex scroll-px-4 snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-1 motion-reduce:scroll-auto"
         style={{ scrollPaddingInline: 16 }}
       >
         {stories.map((s, i) => (

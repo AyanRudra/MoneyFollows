@@ -220,7 +220,7 @@ export function AccountSheet({
           {!editing ? (
             <div>
               <p className="eyebrow mb-2 px-1">What kind of account?</p>
-              <div className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Account type">
+              <div className="no-scrollbar -mx-4 flex scroll-px-4 snap-x gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Account type">
                 {ACCOUNT_PRESETS.map((p) => {
                   const on = draft.preset === p.type;
                   return (

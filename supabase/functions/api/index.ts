@@ -1,6 +1,6 @@
 // Money Follows API: one Edge Function, routed by path. It runs with verify_jwt=false, so
 // every route authenticates its own callers.
-//   /functions/v1/api/account     first-run owner account; erase data / delete account
+//   /functions/v1/api/account     first-run check, invite-only account creation, erase data / account
 //   /functions/v1/api/push        VAPID public key, subscribe, unsubscribe, test notification
 //   /functions/v1/api/tick        every-minute scheduler (pg_cron, shared secret header)
 //   /functions/v1/api/mcp/<key>   Claude custom connector (wave H)

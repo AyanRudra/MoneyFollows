@@ -1,12 +1,23 @@
 # Money Follows: session handoff
 
-Last updated 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. Owner account next. **Read this first, then continue from "Next steps".**
+Last updated 2026-12-12: this copy is deployed for a second user on their own Supabase and Vercel accounts (see "Live IDs"). It runs on their Mac; the original developer's deployment (`otlwlmrwgirdujntscjk`, `money-follows-nu.vercel.app`) is separate and untouched. This copy is now **invite-only and multi-user**; the admin account is next. **Read this first, then continue from "Next steps".**
+
+### Invite-only accounts (2026-12-12)
+- **Why:** the user and a few friends each want their own private ledger, but the project is on Supabase's free tier, so accounts come only from invites the admin makes.
+- **Model:** the first account is the admin (`app_metadata.mf_role = 'admin'`; the old `'owner'` also counts). Everyone after needs a single-use invite (7 days, revocable). Row-level security was already per user, so each account sees only its own rows.
+- **Database (`20261212000100_invites.sql`, applied):** drops the single-owner guard; adds `public.invites` (only a SHA-256 hash of each code; admin-only RLS; the client may insert and set `deleted_at`, nothing else); `mf_claim_invite` / `mf_release_invite` (service role only); `mf_invite_only` BEFORE INSERT guard on `auth.users` (first account free, then a fresh claim for that email, under an advisory lock) and `mf_use_invite` AFTER INSERT (marks the invite used).
+- **Server (`api/account.ts`, deployed):** `GET` → `{ firstRun }`; `POST { email, password, name, timezone, invite? }` creates the admin on first run, otherwise claims the invite, creates a confirmed `member`, and releases the claim on failure. Supabase public sign-up stays **off**.
+- **App:** `Welcome.tsx` is the login page (Sign in by default; "Set up Money Follows" on first run; Create account with an invite, read from `?invite=` and removed from the address, or pasted). Settings → Invite people (`/settings/invites`, admin only) makes, shares, lists and revokes invites. `useAuth().role` carries the role. Shared code: `_shared/core/invites.ts` (tests in `tests/core-invites.test.ts`).
+- **QA mock:** `firstRun` and `join: 'ok'|'exists'|'invalid'` replace `owner`; the fake user is the admin.
+- **Spacing fix:** horizontal snap strips (Home and Accounts account cards, Insights story cards, account and recurring type pickers) snapped their first card flush to the screen edge; they now have `scroll-px-4`.
+- **Next (decided with the user):** shared groups. Members are picked from signed-up accounts in a dropdown, and every member sees the group, adds expenses and settles up from their own account. Not built yet; it needs shared tables with membership-based RLS.
 
 ### Second deployment (2026-12-12)
 - Repointed `src/config.ts`, the CSP in `vercel.json`, the cron URL in `20261104000200_tick.sql` and `APP_URL` in `supabase/functions/_shared/config.ts` at the new project and address.
 - **New migration `20261212000000_service_role_grants.sql`.** New Supabase projects no longer grant the API roles access to new tables by default. `init.sql` grants `authenticated` explicitly but relied on that default for `service_role`, so the `api` function got 403 on every table (seen on the first tick). The migration grants `service_role` all tables, sequences and future tables; `anon` and `authenticated` are unchanged.
 - **Don't run `npm audit fix --force`.** It downgrades `vite-plugin-pwa` to 1.1.0 and `workbox-build` to 7.3.0; 1.1.0 doesn't accept Vite 8, so Vercel's strict `npm install` fails (ERESOLVE). The remaining 4 moderate advisories are in build tooling only (`glob`/`minimatch` under `workbox-build`); `npm audit --omit=dev` is clean. `react-router` is pinned at 7.18.7.
 - Checks after the changes: typecheck passes, 882 tests in 52 files pass, build passes, `deno check` passes.
+- After the invite-only change: typecheck passes, 887 tests in 53 files pass, build passes (111 precache entries), `deno check` passes. Live smoke test: `GET /account` → `{"firstRun":true}`, anonymous `invites` read and `mf_claim_invite` call → 401, `disable_signup: true`.
 
 ## Status
 
@@ -154,14 +165,15 @@ A personal finance PWA for iPhone and Mac with every premium feature the paid ap
 - A Zustand selector that returns a new array or object loops renders. Use `useTable` and `useMemo`.
 - Haptics: always `haptic(kind)` from `src/lib/haptics.ts` (respects the per-device haptics pref). The raw `haptic()` in `src/lib/device.ts` is only its backend; the UI kit now imports the wrapper.
 - Plain CSS in `index.css` goes in `@layer base` / `components`, or it beats every Tailwind utility.
-- Never create the owner account with test data. The guard allows exactly one account.
+- Never create the admin account with test data. The first account becomes the admin; everyone else needs an invite (see "Invite-only accounts").
 - iOS push needs the installed Home Screen app and a permission request inside a tap. Haptics come from a hidden `<input switch>` and may stop working in a future iOS.
 
 ## Next steps (in order)
 
 1. Phase 0, design hold point, waves 1 to 4: done. Lead audit of waves 2 to 4: done (2026-11-08, `e602eab`).
 2. Second deployment (2026-12-12): Supabase project, all migrations, `api` function and Vercel production done; live at `https://money-follows-omega.vercel.app`.
-3. **Second user: create the account right away** on the live site, with their own email. Until an owner exists, `POST /account` is open to anyone who finds it. (Public sign-up is already off.)
+3. **Second user: create the admin account right away** on the live site, with their own email. Until it exists, the first-run setup is open to anyone who finds the site. Then invite friends from Settings → Invite people.
+3a. Build shared groups (see "Invite-only accounts" → Next).
 4. GitHub and Vercel: done (2026-12-12). Repo pushed and connected; pushes to `main` deploy production.
 5. Check on the real iPhone: install to Home Screen, push permission, Shortcuts capture with a fresh key, SMS automation, UPI app links (GPay, PhonePe, Paytm).
 6. Work through "Known follow-ups".

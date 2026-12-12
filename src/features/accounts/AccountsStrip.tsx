@@ -23,7 +23,7 @@ export function AccountsStrip() {
           <CaretRight size={13} weight="bold" aria-hidden />
         </Link>
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0">
+      <div className="no-scrollbar -mx-4 flex scroll-px-4 snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0 lg:scroll-px-0">
         <Link to="/networth" data-fly="home-accounts" className="card pressable w-[44%] min-w-[10.5rem] shrink-0 snap-start p-4 lg:w-auto">
           <span className="block text-footnote font-medium text-ink-2">Net worth</span>
           <Amount value={now.net} size="title" kind="neutral" className="mt-1" />
