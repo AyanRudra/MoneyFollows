@@ -52,7 +52,7 @@ function opsForField(field: RuleField): Array<{ value: RuleOp; label: string }> 
 const SOURCE_OPTIONS = [
   { value: 'sms', label: 'SMS capture' },
   { value: 'shortcut', label: 'Shortcut' },
-  { value: 'import', label: 'CSV import' },
+  { value: 'import', label: 'Statement import' },
   { value: 'manual', label: 'Manual entry' },
   { value: 'claude', label: 'Claude' },
 ];

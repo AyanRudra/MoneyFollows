@@ -86,7 +86,7 @@ Two icons sit top right. The **eye** hides every amount (handy in public); the *
 
 - Every transaction, newest first. Tap one to see or edit it; swipe to delete (with Undo).
 - **Search** understands `@name` for a person, `#tag` for a tag, dates, and category names.
-- **Review inbox**: anything added for you (by SMS capture, Claude or a CSV import) lands here first and never counts silently. Approve it, fix it, or delete it.
+- **Review inbox**: anything added for you (by SMS capture, Claude or an import) lands here first and never counts silently. Approve it, fix it, or delete it.
 - **Recently deleted**: deleted entries stay here for 30 days, so nothing is lost by accident.
 
 ---
@@ -174,7 +174,7 @@ Money between you and other people.
 - Claude connector: see below.
 
 **Data & storage**
-- Import CSV: bring in a bank statement or a spreadsheet. You see a preview first; imported rows go to the review inbox and the import can be undone.
+- Import: bring in a bank statement as a PDF or CSV, or a spreadsheet. A PDF is read on your phone and never uploaded; if the bank locked it, type the password (it isn't saved). Where the statement prints a running balance, Money Follows checks every entry against it so you know nothing was missed. You see a preview first; imported rows go to the review inbox and the import can be undone. Scanned PDFs have no text to read: send those to Claude instead.
 - Export backup: download a CSV, or a full backup you can restore later.
 - Data, trash & reset: storage counts, Recently deleted, and Delete all data (asks for confirmation).
 

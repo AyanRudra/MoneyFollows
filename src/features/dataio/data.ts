@@ -173,7 +173,8 @@ export interface CsvImportResult {
   undo: () => void;
 }
 
-export function commitCsvImport(items: ImportPreviewItem[], preset: CsvPresetId = 'bank_generic'): CsvImportResult {
+/** `file` notes where the rows came from: a CSV, or a PDF statement read on this device. */
+export function commitCsvImport(items: ImportPreviewItem[], preset: CsvPresetId = 'bank_generic', file: 'csv' | 'pdf' = 'csv'): CsvImportResult {
   const chosen = items.filter((item) => item.selected);
   if (!chosen.length) return { created: [], undo: () => undefined };
   const state = useDB.getState();
@@ -224,7 +225,7 @@ export function commitCsvImport(items: ImportPreviewItem[], preset: CsvPresetId 
       my_share: null,
       exclude_from_budget: item.excludeFromBudget,
       dedupe_key: row.dedupeKey || null,
-      meta: { via: 'import', preset, ...(row.ref ? { ref: row.ref } : {}), ...(knownRate === null ? { fx_missing: true } : {}) },
+      meta: { via: 'import', preset, ...(file === 'pdf' ? { file: 'pdf' } : {}), ...(row.ref ? { ref: row.ref } : {}), ...(knownRate === null ? { fx_missing: true } : {}) },
       created_at: now,
       updated_at: now,
     };

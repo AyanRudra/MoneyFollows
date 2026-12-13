@@ -34,7 +34,8 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],
+        // mjs: the pdf.js worker, so a PDF statement can be read offline.
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,ttf}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       devOptions: { enabled: false, type: 'module' },

@@ -117,7 +117,7 @@ export function ExportScreen() {
       </Section>
 
       <Section title="Bring data in" footer="Imports and restores show you a preview first.">
-        <Row icon={<UploadSimple size={17} aria-hidden />} title="Import a CSV" subtitle="A bank statement or another app's export" to="/settings/import" />
+        <Row icon={<UploadSimple size={17} aria-hidden />} title="Import a statement" subtitle="A bank statement as PDF or CSV, or another app's export" to="/settings/import" />
         <Row icon={<ArrowCounterClockwise size={17} aria-hidden />} title="Restore a backup" subtitle="From a Money Follows JSON file" onClick={() => setRestoreOpen(true)} chevron />
       </Section>
 

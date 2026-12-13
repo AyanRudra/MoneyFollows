@@ -142,8 +142,8 @@ export function DataSettings() {
       <Section title="Import, export & trash">
         <Row
           icon={<UploadSimple size={18} weight="bold" aria-hidden />}
-          title="Import CSV"
-          subtitle="Bring in bank statements or spreadsheets"
+          title="Import"
+          subtitle="Bank statements as PDF or CSV, or a spreadsheet"
           to="/settings/import"
         />
         <Row

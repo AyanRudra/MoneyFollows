@@ -57,7 +57,16 @@ export function FilePicker({ label, accept, onFile }: { label: string; accept: s
     <label className="pressable relative inline-flex h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-5 text-callout font-medium text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-tint hover:bg-press">
       <UploadSimple size={17} className="shrink-0" aria-hidden />
       <span className="min-w-0 truncate">{label}</span>
-      <input type="file" accept={accept} className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
+      <input
+        type="file"
+        accept={accept}
+        className="sr-only"
+        onChange={(e) => {
+          onFile(e.target.files?.[0]);
+          // Clear it so choosing the same file again (after a fix or a retry) fires again.
+          e.target.value = '';
+        }}
+      />
     </label>
   );
 }
