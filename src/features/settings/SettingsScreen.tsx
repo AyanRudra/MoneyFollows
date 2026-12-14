@@ -32,6 +32,7 @@ import { Row, Section } from '@/ui/List';
 import { Screen } from '@/ui/Screen';
 import { Sheet } from '@/ui/Sheet';
 import { toast } from '@/ui/Toast';
+import { UpdateRow } from './UpdateRow';
 
 function ordinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -271,6 +272,10 @@ export function SettingsScreen() {
             }}
           />
         )}
+      </Section>
+
+      <Section title="About">
+        <UpdateRow />
       </Section>
 
       <Sheet
