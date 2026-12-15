@@ -1,7 +1,8 @@
 // Quick Add: the most-used surface, built for one thumb. Amount on a custom keypad (with + − × ÷),
 // a category from 8 predictions, Save: three taps for a typical expense. Account, payment mode and
-// date sit in a chip row with the last ones used; rarer things hide under More (note, tags, receipt,
-// status, leave out of budget, and the slots other areas add).
+// date sit in a chip row with the last ones used; rarer things hide under More (copied bank text,
+// note, tags, receipt, status, leave out of budget, and the slots other areas add). Nothing optional
+// goes above the category grid: on a phone it would push the grid behind the keypad.
 //
 // Saving closes the sheet and sends the money on its flight (ui/fx/flyTo.ts) to where it went, with
 // a success haptic and an Undo toast. Long-press Save (or ⌘Return) to save and start another.
@@ -162,6 +163,8 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
   const [forget, setForget] = useState<Template | null>(null);
   const picked = useRef(Boolean(prefill?.category_id) || editing);
   const saveRef = useRef<HTMLButtonElement>(null);
+  const amountPanel = useRef<HTMLDivElement>(null);
+  const categoryPanel = useRef<HTMLDivElement>(null);
   const morePanel = useRef<HTMLDivElement>(null);
   const press = useRef<{ timer: number; long: boolean } | null>(null);
 
@@ -266,15 +269,22 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
     setNudge(null);
   };
 
+  /** Save refused: the reason may be scrolled out of sight behind the keypad, so bring it into view. */
+  const reveal = (panel: typeof amountPanel, block: ScrollLogicalPosition) =>
+    panel.current?.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
   const save = (another: boolean) => {
     if (!amount) {
       setNudge('amount');
+      reveal(amountPanel, 'nearest');
       haptic('warning');
       return;
     }
     const hasCategoryLines = Array.isArray(slotValues.lines) && slotValues.lines.length > 0;
     if (kind !== 'transfer' && !categoryId && !hasCategoryLines) {
       setNudge('category');
+      // The hint sits under the grid, so line up the bottom edge.
+      reveal(categoryPanel, 'end');
       haptic('warning');
       return;
     }
@@ -285,6 +295,7 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
     }
     if (needsFxRate) {
       if (!fx.loading) void fx.refresh();
+      reveal(amountPanel, 'nearest');
       haptic('warning');
       return;
     }
@@ -298,6 +309,8 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
     if (issue) {
       setProblem(issue);
       setMore(true);
+      // The message sits at the bottom of the panel; wait for it to open.
+      window.setTimeout(() => reveal(morePanel, 'end'), 80);
       haptic('warning');
       return;
     }
@@ -422,11 +435,8 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
       </div>
 
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-        <div className="px-4 pt-2">
-          <ClipboardAssist />
-        </div>
         {/* Amount */}
-        <div className={`px-5 pt-2 pb-1 text-center ${nudge === 'amount' ? 'm-nudge' : ''}`}>
+        <div ref={amountPanel} className={`px-5 pt-2 pb-1 text-center ${nudge === 'amount' ? 'm-nudge' : ''}`}>
           <p
             className={`num-display max-w-full px-1 leading-tight [overflow-wrap:anywhere] ${expr ? (kind === 'income' ? 'text-income' : 'text-ink') : 'text-ink-3'}`}
             style={{ fontSize: exprText.length > 12 ? '2.25rem' : exprText.length > 8 ? '2.9rem' : '3.6rem' }}
@@ -558,17 +568,19 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
             <SlotField slotKey="goal" draft={draft} amount={amount ?? 0} value={slotValues.goal} onChange={(v) => setSlotValues((s) => ({ ...s, goal: v }))} />
           </div>
         ) : (
-          <CategoryPicker
-            kind={wantedKind}
-            value={categoryId}
-            suggestions={predicted}
-            nudge={nudge === 'category'}
-            onChange={(id) => {
-              picked.current = true;
-              setNudge(null);
-              setCategoryId(id);
-            }}
-          />
+          <div ref={categoryPanel}>
+            <CategoryPicker
+              kind={wantedKind}
+              value={categoryId}
+              suggestions={predicted}
+              nudge={nudge === 'category'}
+              onChange={(id) => {
+                picked.current = true;
+                setNudge(null);
+                setCategoryId(id);
+              }}
+            />
+          </div>
         )}
 
         {/* The split, once it has a value, stays in view */}
@@ -580,6 +592,11 @@ export function QuickAddForm({ prefill }: { prefill: QuickAddPrefill | null }) {
 
         <div ref={morePanel}>
         <Collapse show={more && kind !== 'transfer'}>
+          {!editing ? (
+            <div className="px-4">
+              <ClipboardAssist />
+            </div>
+          ) : null}
           <div className="mx-4 mb-3 divide-y-[0.5px] divide-hairline overflow-hidden rounded-[18px] bg-surface-2">
             <input
               value={note}
